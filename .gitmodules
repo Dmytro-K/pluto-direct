@@ -1,0 +1,11 @@
+[submodule "hdl/adi-hdl"]
+	path = hdl/adi-hdl
+	url = https://github.com/analogdevicesinc/hdl
+[submodule "tezuka_fw"]
+	path = tezuka_fw
+	url = https://github.com/Dmytro-K/tezuka_fw.git
+	branch = plutosky
+[submodule "SoapyPlutoPAPR"]
+	path = SoapyPlutoPAPR
+	url = https://github.com/Dmytro-K/SoapyPlutoPAPR.git
+	branch = master
