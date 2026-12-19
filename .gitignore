@@ -1,0 +1,21 @@
+# Build output of the Makefile, and settings of this machine
+/build/
+/local.mk
+
+# Vivado and xsim started by hand
+.Xil/
+*.jou
+*.log
+*.str
+xsim.dir/
+*.pb
+*.wdb
+
+# Python
+__pycache__/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+compile_commands.json
