@@ -1,0 +1,176 @@
+id: iqnet_sink
+label: pluto-direct Sink
+category: '[pluto-direct]'
+flags: [python, throttle]
+
+parameters:
+- id: host
+  label: Board Address
+  dtype: string
+  default: 192.168.1.20
+- id: type
+  label: Input Type
+  dtype: enum
+  options: [fc32, sc16, sc8]
+  option_labels: [Complex Float32, Complex Int16, Complex Int8]
+  option_attributes:
+    type: [fc32, sc16, sc8]
+  hide: part
+- id: wire
+  label: Network Format
+  dtype: enum
+  options: [auto, cs16, cs12, cs8]
+  option_labels: [Automatic, CS16 (to 29 MSPS), CS12 (to 39 MSPS), CS8 (to 58 MSPS)]
+  hide: part
+- id: channels
+  label: Channels
+  dtype: enum
+  options: [A, B, AB]
+  option_labels: [A, B, A and B]
+  option_attributes:
+    n: [1, 1, 2]
+  hide: part
+- id: samp_rate
+  label: Sample Rate (Sps)
+  dtype: real
+  default: samp_rate
+- id: interpolation
+  label: Interpolation in the FPGA
+  dtype: enum
+  options: ['0', '1', '2', '4', '8']
+  option_labels: [Automatic, '1', '2', '4', '8']
+  hide: part
+- id: center_freq
+  label: Center Frequency (Hz)
+  dtype: real
+  default: 433.92e6
+- id: bandwidth
+  label: Bandwidth (Hz, 0 = auto)
+  dtype: real
+  default: '0'
+  hide: part
+- id: gain0
+  label: 'A: Gain (dB, 0 to 89)'
+  dtype: real
+  default: '0'
+  hide: ${ 'all' if channels == 'B' else 'none' }
+- id: gain1
+  label: 'B: Gain (dB, 0 to 89)'
+  dtype: real
+  default: '0'
+  hide: ${ 'all' if channels == 'A' else 'none' }
+- id: len_tag_name
+  label: Length Tag Name
+  dtype: string
+  default: ''
+  hide: ${ 'none' if len_tag_name else 'part' }
+- id: uri
+  label: libiio URI ('' = ip:address)
+  category: Advanced
+  dtype: string
+  default: ''
+  hide: part
+- id: radio
+  label: Radio Control (libiio)
+  category: Advanced
+  dtype: enum
+  options: ['on', optional, 'off']
+  option_labels: ['On', Optional, Off (only stream)]
+  hide: part
+- id: ctrl_port
+  label: Control TCP Port (0 = 30433)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: payload
+  label: Bytes per Datagram (0 = 1440)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: tx_start_level
+  label: Start Level (bytes, 0 = half of the FIFO)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: connect_timeout_ms
+  label: Connect Timeout (ms, 0 = 3000)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+
+inputs:
+- domain: stream
+  dtype: ${ type.type }
+  multiplicity: ${ channels.n }
+- domain: message
+  id: cmd
+  optional: true
+
+outputs:
+- domain: message
+  id: status
+  optional: true
+
+asserts:
+- ${ samp_rate * (int(interpolation) or 1) <= 61.44e6 }
+- ${ samp_rate * (int(interpolation) or 8) >= 25e6 / 48 - 8 }
+- ${ 0 <= gain0 <= 89 and 0 <= gain1 <= 89 }
+- ${ payload % 24 == 0 and 0 <= payload <= 8952 }
+
+templates:
+  imports: import gr_iqnet
+  make: |-
+    gr_iqnet.sink(
+        host=${host},
+        type='${type}',
+        wire='${wire}',
+        channels='${channels}',
+        samp_rate=${samp_rate},
+        interpolation=${interpolation},
+        center_freq=${center_freq},
+        bandwidth=${bandwidth},
+        gain0=${gain0},
+        gain1=${gain1},
+        len_tag_name=${len_tag_name},
+        uri=${uri},
+        radio='${radio}',
+        ctrl_port=${ctrl_port},
+        payload=${payload},
+        tx_start_level=${tx_start_level},
+        connect_timeout_ms=${connect_timeout_ms})
+  callbacks:
+  - set_samp_rate(${samp_rate})
+  - set_center_freq(${center_freq})
+  - set_bandwidth(${bandwidth})
+  - set_gain(${gain0}, 0)
+  - set_gain(${gain1}, 1)
+
+documentation: |-
+  Samples to a pluto-direct board (PlutoSky R2) straight over the network.
+
+  The AD9361 has one sample rate for both directions: with a source and a sink for the same
+  board samp_rate * decimation must be equal to samp_rate * interpolation. Automatic takes the
+  smallest factor that makes the sample rate possible.
+
+  Automatic chooses the factor while the flowgraph is stopped and keeps it while it runs. For a
+  rate that changes at run time choose a fixed factor that covers the whole range: the AD9361
+  needs samp_rate * interpolation between 0.52 and 61.44 MSPS.
+
+  Full scale: 1.0 (float), 32767 (int16), 127 (int8). Gain 89 is full power.
+
+  Bursts: a tag tx_eob at its last sample ends a transmission. With a Length Tag Name the
+  length tag at its first sample does it (tagged streams), and samples outside of bursts are
+  dropped. Between bursts the board sends zeros.
+
+  Underflows and lost data: the log says how many, the port status sends a dictionary with
+  underflows and lost_datagrams, and the methods underflows() and lost_datagrams() can be read
+  by a Function Probe.
+
+  Message port cmd: a pair (key . value) or a dictionary with freq, rate, bandwidth, gain,
+  and chan (0 = A, 1 = B; without it all channels in use).
+
+file_format: 1

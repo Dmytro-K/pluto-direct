@@ -5,15 +5,19 @@
 #   make lint [TOP=x]      Verilator lint of the synthesisable sources
 #   make firmware          SD card images with this bitstream (tezuka_fw, board plutodirect)
 #   make flash IP=<addr>   copy the images to the running board, select the bitstream, reboot
-#   make soapy             host SoapySDR module (driver=tezuka)
+#   make soapy             host SoapySDR module (driver=tezuka) and the library libiqnet
+#   make wheels            packages for GNU Radio and URH, in build/dist
+#   make sdrpp             module for SDR++
 #   make tools             host test tools: iqnet_rx, iqnet_tx
-#   make check             tests of the board daemon and of the SoapySDR module, on this PC
+#   make check             tests of the board daemon and of the host software, on this PC
 #   make clean             remove build/
 #
 # Variables, on the command line or in local.mk (not tracked by git):
 #   VIVADO_DIR   Vivado 2026.1 installation, e.g. /opt/Xilinx/2026.1/Vivado
 #                (default: the one whose vivado is in PATH)
 #   VIVADO_JOBS  parallel Vivado runs (default 16)
+#   PYTHON       Python of GNU Radio and URH (default python3)
+#   SDRPP_SRC    source tree of SDR++ (default: downloaded to build/sdrpp-src)
 
 -include local.mk
 
@@ -27,7 +31,8 @@ RTL := $(RTL_PKG) $(filter-out $(RTL_PKG) $(HDL)/rtl/system_top.sv,$(sort $(wild
 TBS := $(sort $(basename $(notdir $(wildcard $(HDL)/tb/tb_*.sv))))
 TB ?= $(TBS)
 
-.PHONY: help bitstream test lint firmware flash soapy tools check clean
+.PHONY: help bitstream test lint firmware flash soapy wheels sdrpp tools \
+	check check-sdrpp clean
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
@@ -162,7 +167,27 @@ soapy:
 	cmake -S SoapyPlutoPAPR -B $(SOAPY_BUILD) -DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=$(SOAPY_PREFIX)
 	cmake --build $(SOAPY_BUILD) -j
-	@echo "install: sudo cmake --install $(SOAPY_BUILD)"
+	@echo "install: sudo cmake --install $(SOAPY_BUILD) && sudo ldconfig"
+
+PYTHON ?= python3
+DIST := $(BUILD)/dist
+
+wheels: soapy
+	$(PYTHON) host/mkwheel.py -o $(DIST) $(SOAPY_BUILD)/iqnet/libiqnet.so.1
+	@echo "install: $(PYTHON) -m pip install --user --break-system-packages <wheel>"
+	@echo "then for GNU Radio: $(PYTHON) -m gr_iqnet install, and for URH: urh-pluto-direct"
+
+# Only the headers of SDR++ are used. They have to fit the installed SDR++.
+SDRPP_SRC ?= $(BUILD)/sdrpp-src
+SDRPP_BUILD := $(BUILD)/sdrpp
+
+$(BUILD)/sdrpp-src:
+	git clone --depth 1 https://github.com/AlexandreRouma/SDRPlusPlus $@
+
+sdrpp: | $(SDRPP_SRC)
+	cmake -S host/sdrpp -B $(SDRPP_BUILD) -DSDRPP_SOURCE_DIR=$(abspath $(SDRPP_SRC))
+	cmake --build $(SDRPP_BUILD) -j
+	@echo "install: $(PYTHON) host/sdrpp/install.py $(SDRPP_BUILD)/pluto_direct_source.so"
 
 TOOL_DIRS = $(patsubst %/Makefile,%,$(wildcard $(FW)/app/iqnet_*/Makefile))
 
@@ -174,6 +199,17 @@ check:
 	cmake -S SoapyPlutoPAPR -B $(BUILD)/soapy-test -DTEZUKA_BUILD_TESTS=ON
 	cmake --build $(BUILD)/soapy-test -j
 	ctest --test-dir $(BUILD)/soapy-test --output-on-failure
+	$(PYTHON) -m pytest -q -p no:cacheprovider host/tests
+	$(PYTHON) -m pytest -q -p no:cacheprovider host/gnuradio/tests
+	$(PYTHON) -m pytest -q -p no:cacheprovider host/urh/tests
+	@if [ -d "$(SDRPP_SRC)" ]; then $(MAKE) check-sdrpp; \
+		else echo "SDR++ module not tested: make sdrpp first"; fi
+
+check-sdrpp:
+	cmake -S host/sdrpp -B $(BUILD)/sdrpp-test -DSDRPP_SOURCE_DIR=$(abspath $(SDRPP_SRC)) \
+		-DIQNET_BUILD=$(abspath $(BUILD)/soapy-test) -DPLUTO_DIRECT_BUILD_TESTS=ON
+	cmake --build $(BUILD)/sdrpp-test -j
+	ctest --test-dir $(BUILD)/sdrpp-test --output-on-failure
 
 clean:
 	rm -rf $(BUILD)

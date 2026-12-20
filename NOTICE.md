@@ -37,7 +37,7 @@ They come from the [F5OEO fork of maia-sdr](https://github.com/F5OEO/maia-sdr) (
 | Path | License |
 |---|---|
 | `tezuka_fw` | GPL-3.0; the kernel module and the kernel patches are GPL-2.0, `iqnetd` and the `iqnet_*` tools are MIT |
-| `SoapyPlutoPAPR` | LGPL-2.1; new files are MIT |
+| `SoapyPlutoPAPR` | LGPL-2.1; new files, among them all of `iqnet/` and `test/`, are MIT |
 | `hdl/adi-hdl` | per file. The cores used here offer a choice of GPL-2.0 or the ADI BSD license |
 
 ## Passing on a bitstream, an image or a board
@@ -54,5 +54,12 @@ They come from the [F5OEO fork of maia-sdr](https://github.com/F5OEO/maia-sdr) (
   ```bash
   make -C tezuka_fw/buildroot BR2_EXTERNAL=$PWD/tezuka_fw O=$PWD/tezuka_fw/output/plutodirect legal-info
   ```
+
+- **Host software.** The code in `host/` is under the BSD 2-Clause license and contains none of
+  GNU Radio, SDR++ or URH. What is built from it may contain more:
+  - The packages for GNU Radio and URH contain the library `iqnet` (MIT). The ones for Windows also
+    have libuv (MIT) inside, and beside it libiio and libad9361 (LGPL-2.1) with the libraries these
+    need. Add their license texts: `host/mkwheel.py --license NAME=FILE`.
+  - The module for SDR++ is built with parts of SDR++, so the binary is under GPL-3.0.
 
 This is a summary, not legal advice.

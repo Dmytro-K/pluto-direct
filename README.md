@@ -20,12 +20,13 @@ CPU of the board only sets things up and never touches a sample.
 - Fills a gigabit link in both directions at the same time: 117.65 MB/s received and 118.27 MB/s
   sent, with no datagram lost (measured, see [results](docs/results.md)).
 - Up to 39 MSPS with full 12-bit samples, or 61 MSPS in CS8 with jumbo frames.
-- Works with any SoapySDR program through the `tezuka` driver.
+- Works directly with [GNU Radio](host/gnuradio/README.md), [SDR++](host/sdrpp/README.md) and
+  [URH](host/urh/README.md), and through SoapySDR with many more.
 - Lost packets become silence of the same length, so the signal never shifts in time.
 
 ```mermaid
 flowchart LR
-  PC["Computer<br/>SoapySDR"] <-- "I/Q over UDP" --> FPGA["FPGA<br/>pluto_direct"]
+  PC["Computer<br/>GNU Radio, SDR++,<br/>URH, SoapySDR"] <-- "I/Q over UDP" --> FPGA["FPGA<br/>pluto_direct"]
   FPGA <--> RF["AD9361"]
   PC -- "control over TCP" --> CPU["ARM<br/>Linux, iqnetd"]
   CPU -- "start, stop, counters" --> FPGA
@@ -51,15 +52,18 @@ Copy everything from `tezuka_fw/output/plutodirect/images/sdimg/` to a FAT32 car
 board from it. Later updates go over the network: `make flash IP=<board address>`.
 
 On the computer, build and install the SoapySDR module (it needs the development files of
-SoapySDR, libiio and libad9361):
+SoapySDR, libuv, libiio and libad9361):
 
 ```bash
-make soapy && sudo cmake --install build/soapy
+make soapy && sudo cmake --install build/soapy && sudo ldconfig
 ```
 
 ```bash
 SoapySDRUtil --args="driver=tezuka,hostname=<board address>,tezuka_transport=udp,tezuka_udp_path=pl,tezuka_format=CS12" --rate=30e6 --direction=RX
 ```
+
+GNU Radio, SDR++ and URH have their own way in, without SoapySDR. [host.md](docs/host.md) shows it,
+for Linux and for Windows.
 
 Before you transmit, connect a load or an antenna you may use, and turn the output down. Never
 connect the output to another receiver without an attenuator. You are responsible for following
@@ -71,13 +75,15 @@ the radio rules of your country.
 |---|---|
 | `hdl/` | the FPGA design in SystemVerilog, its testbenches, constraints and Tcl build |
 | `tezuka_fw/` | firmware (submodule, fork of [F5OEO/tezuka_fw](https://github.com/F5OEO/tezuka_fw)): kernel driver `iqnet`, daemon `iqnetd`, test tools `iqnet_rx` and `iqnet_tx`, board `plutodirect` |
-| `SoapyPlutoPAPR/` | SoapySDR module (submodule, fork of [F5OEO/SoapyPlutoPAPR](https://github.com/F5OEO/SoapyPlutoPAPR)) |
+| `SoapyPlutoPAPR/` | SoapySDR module and the C library `iqnet` (submodule, fork of [F5OEO/SoapyPlutoPAPR](https://github.com/F5OEO/SoapyPlutoPAPR)) |
+| `host/` | blocks for GNU Radio, module for SDR++, device for URH |
 | `docs/` | documentation |
 | `Makefile` | builds and tests everything, see `make help` |
 
 ## Documentation
 
 - [usage.md](docs/usage.md): installation, SoapySDR, jumbo frames, checks, troubleshooting
+- [host.md](docs/host.md): GNU Radio, SDR++, URH, and Windows
 - [results.md](docs/results.md): what has been measured on the board, and what has not yet
 - [hdl.md](docs/hdl.md): building and changing the FPGA design
 - [design.md](docs/design.md): data path, wire format, registers, control protocol
@@ -86,7 +92,7 @@ the radio rules of your country.
 
 ```bash
 make test && make lint   # simulation of the FPGA design, needs Verilator 5
-make check               # board daemon and SoapySDR module against a model of the board
+make check               # board daemon and host software against a model of the board
 ```
 
 ## License

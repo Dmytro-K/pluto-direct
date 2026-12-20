@@ -36,6 +36,8 @@ Insert the old card, or copy the saved files back to it. Always change the kerne
 
 ## Running with SoapySDR
 
+GNU Radio, SDR++ and URH also work without SoapySDR, and on Windows: see [host.md](host.md).
+
 ```bash
 sudo sysctl -w net.core.rmem_max=33554432
 ```
@@ -67,6 +69,7 @@ device->setSampleRate(SOAPY_SDR_RX, 0, 2e6);  // the AD9361 runs at 16 MSPS
 - To change both, set the factor first and then the rate.
 - Both channels of a direction share the factor, and it cannot change while the stream is active.
 - If the AD9361 had to run faster than 61.44 MSPS, the module refuses with an error.
+- `setBandwidth(0)` makes the analog filter follow the rate. A value the AD9361 does not have is limited to the nearest one.
 - The AD9361 has one rate, so changing it for RX changes it for TX too. `getSampleRate` always returns the real value.
 
 ## Jumbo frames
@@ -225,6 +228,7 @@ The receiver should show one strong peak at 434.32 MHz. Weaker ones at 433.92 MH
 | `iqnet_rx` gets nothing with `-l 8952` | Jumbo frames do not get through somewhere: check the MTU and the switch |
 | `link is not 1000/full` | Streaming through the FPGA works only on a 1 Gbit/s link |
 | `duplicate entry for tezuka` in SoapySDR | The module is installed twice, in `/usr` and in `/usr/local`. Keep one |
+| `no data from ... in the first second` | A firewall on the computer. On Windows see [host.md](host.md#firewall) |
 | A warning about the UDP receive buffer | `sudo sysctl -w net.core.rmem_max=33554432` |
 
 ## Limits

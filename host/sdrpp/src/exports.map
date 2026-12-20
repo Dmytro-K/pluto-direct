@@ -1,0 +1,4 @@
+{
+    global: _INFO_; _INIT_; _CREATE_INSTANCE_; _DELETE_INSTANCE_; _END_;
+    local: *;
+};

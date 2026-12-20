@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "urh-pluto-direct"
+version = "1.0.0"
+description = "Universal Radio Hacker with the device Pluto-direct"
+requires-python = ">=3.10"
+license = "BSD-2-Clause"
+dependencies = ["urh>=2.10", "numpy"]
+
+[project.scripts]
+urh-pluto-direct = "urh_pluto_direct.launcher:main"
+urh-pluto-direct-cli = "urh_pluto_direct.launcher:cli"
+
+[tool.setuptools]
+packages = ["urh_pluto_direct"]
+
+[tool.setuptools.package-data]
+urh_pluto_direct = ["descr.txt", "settings.ui"]

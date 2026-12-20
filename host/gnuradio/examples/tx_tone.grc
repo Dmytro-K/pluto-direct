@@ -1,0 +1,198 @@
+options:
+  parameters:
+    author: ''
+    catch_exceptions: 'True'
+    category: '[GRC Hier Blocks]'
+    cmake_opt: ''
+    comment: ''
+    copyright: ''
+    description: Transmit a tone. Connect a load or an attenuator first
+    gen_cmake: 'On'
+    gen_linking: dynamic
+    generate_options: no_gui
+    hier_block_src_path: '.:'
+    id: tx_tone
+    max_nouts: '0'
+    output_language: python
+    placement: (0,0)
+    qt_qss_theme: ''
+    realtime_scheduling: ''
+    run: 'True'
+    run_command: '{python} -u {filename}'
+    run_options: prompt
+    sizing_mode: fixed
+    thread_safe_setters: ''
+    title: 'pluto-direct: tone'
+    window_size: (1000,1000)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 8]
+    rotation: 0
+    state: enabled
+
+blocks:
+- name: freq
+  id: parameter
+  parameters:
+    alias: ''
+    comment: ''
+    hide: none
+    label: Centre frequency
+    short_id: f
+    type: eng_float
+    value: 433.92e6
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [400, 8]
+    rotation: 0
+    state: enabled
+- name: gain
+  id: parameter
+  parameters:
+    alias: ''
+    comment: ''
+    hide: none
+    label: Gain in dB, 89 is full power
+    short_id: g
+    type: eng_float
+    value: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [560, 8]
+    rotation: 0
+    state: enabled
+- name: host
+  id: parameter
+  parameters:
+    alias: ''
+    comment: ''
+    hide: none
+    label: Board address
+    short_id: a
+    type: str
+    value: 192.168.1.20
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 120]
+    rotation: 0
+    state: enabled
+- name: losses
+  id: blocks_message_debug
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: prints underflows and lost datagrams
+    en_uvec: 'True'
+    log_level: info
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [800, 220]
+    rotation: 0
+    state: enabled
+- name: samp_rate
+  id: parameter
+  parameters:
+    alias: ''
+    comment: ''
+    hide: none
+    label: Sample rate
+    short_id: r
+    type: eng_float
+    value: 2e6
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [240, 8]
+    rotation: 0
+    state: enabled
+- name: sink
+  id: iqnet_sink
+  parameters:
+    affinity: ''
+    alias: ''
+    bandwidth: '0'
+    center_freq: freq
+    channels: A
+    comment: ''
+    connect_timeout_ms: '0'
+    ctrl_port: '0'
+    gain0: gain
+    gain1: '0'
+    host: host
+    interpolation: '0'
+    len_tag_name: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    payload: '0'
+    radio: 'on'
+    samp_rate: samp_rate
+    tx_start_level: '0'
+    type: fc32
+    uri: ''
+    wire: auto
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [520, 200]
+    rotation: 0
+    state: enabled
+- name: tone
+  id: parameter
+  parameters:
+    alias: ''
+    comment: ''
+    hide: none
+    label: Offset of the tone
+    short_id: t
+    type: eng_float
+    value: 100e3
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [720, 8]
+    rotation: 0
+    state: enabled
+- name: wave
+  id: analog_sig_source_x
+  parameters:
+    affinity: ''
+    alias: ''
+    amp: '0.5'
+    comment: ''
+    freq: tone
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    offset: '0'
+    phase: '0'
+    samp_rate: samp_rate
+    showports: 'False'
+    type: complex
+    waveform: analog.GR_COS_WAVE
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [240, 200]
+    rotation: 0
+    state: enabled
+
+connections:
+- [sink, status, losses, print]
+- [wave, '0', sink, '0']
+
+metadata:
+  file_format: 1
+  grc_version: 3.10.12.0

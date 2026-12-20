@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: BSD-2-Clause
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gr-iqnet"
+version = "1.0.0"
+description = "GNU Radio blocks of pluto-direct"
+requires-python = ">=3.10"
+license = "BSD-2-Clause"
+dependencies = []  # GNU Radio 3.10 and its numpy do not come from pip
+
+[tool.setuptools]
+packages = ["gr_iqnet"]
+
+[tool.setuptools.package-data]
+gr_iqnet = ["grc/*.yml"]

@@ -1,0 +1,190 @@
+id: iqnet_source
+label: pluto-direct Source
+category: '[pluto-direct]'
+flags: [python, throttle]
+
+parameters:
+- id: host
+  label: Board Address
+  dtype: string
+  default: 192.168.1.20
+- id: type
+  label: Output Type
+  dtype: enum
+  options: [fc32, sc16, sc8]
+  option_labels: [Complex Float32, Complex Int16, Complex Int8]
+  option_attributes:
+    type: [fc32, sc16, sc8]
+  hide: part
+- id: wire
+  label: Network Format
+  dtype: enum
+  options: [auto, cs16, cs12, cs8]
+  option_labels: [Automatic, CS16 (to 29 MSPS), CS12 (to 39 MSPS), CS8 (to 58 MSPS)]
+  hide: part
+- id: channels
+  label: Channels
+  dtype: enum
+  options: [A, B, AB]
+  option_labels: [A, B, A and B]
+  option_attributes:
+    n: [1, 1, 2]
+  hide: part
+- id: samp_rate
+  label: Sample Rate (Sps)
+  dtype: real
+  default: samp_rate
+- id: decimation
+  label: Decimation in the FPGA
+  dtype: enum
+  options: ['0', '1', '2', '4', '8']
+  option_labels: [Automatic, '1', '2', '4', '8']
+  hide: part
+- id: center_freq
+  label: Center Frequency (Hz)
+  dtype: real
+  default: 433.92e6
+- id: bandwidth
+  label: Bandwidth (Hz, 0 = auto)
+  dtype: real
+  default: '0'
+  hide: part
+- id: agc0
+  label: 'A: Gain Control'
+  dtype: enum
+  options: ['off', slow, fast, hybrid]
+  option_labels: [Manual, AGC slow, AGC fast, AGC hybrid]
+  hide: ${ 'all' if channels == 'B' else 'part' }
+- id: gain0
+  label: 'A: Gain (dB, 0 to 71)'
+  dtype: real
+  default: '40'
+  hide: ${ 'all' if channels == 'B' or agc0 != 'off' else 'none' }
+- id: agc1
+  label: 'B: Gain Control'
+  dtype: enum
+  options: ['off', slow, fast, hybrid]
+  option_labels: [Manual, AGC slow, AGC fast, AGC hybrid]
+  hide: ${ 'all' if channels == 'A' else 'part' }
+- id: gain1
+  label: 'B: Gain (dB, 0 to 71)'
+  dtype: real
+  default: '40'
+  hide: ${ 'all' if channels == 'A' or agc1 != 'off' else 'none' }
+- id: uri
+  label: libiio URI ('' = ip:address)
+  category: Advanced
+  dtype: string
+  default: ''
+  hide: part
+- id: radio
+  label: Radio Control (libiio)
+  category: Advanced
+  dtype: enum
+  options: ['on', optional, 'off']
+  option_labels: ['On', Optional, Off (only stream)]
+  hide: part
+- id: ctrl_port
+  label: Control TCP Port (0 = 30433)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: rx_port
+  label: Data UDP Port (0 = 30432, -1 = any)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: payload
+  label: Bytes per Datagram (0 = 1440)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: rcvbuf
+  label: Receive Buffer (bytes, 0 = 32 MiB)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+- id: connect_timeout_ms
+  label: Connect Timeout (ms, 0 = 3000)
+  category: Advanced
+  dtype: int
+  default: '0'
+  hide: part
+
+inputs:
+- domain: message
+  id: cmd
+  optional: true
+
+outputs:
+- domain: stream
+  dtype: ${ type.type }
+  multiplicity: ${ channels.n }
+- domain: message
+  id: status
+  optional: true
+
+asserts:
+- ${ samp_rate * (int(decimation) or 1) <= 61.44e6 }
+- ${ samp_rate * (int(decimation) or 8) >= 25e6 / 48 - 8 }
+- ${ 0 <= gain0 <= 71 and 0 <= gain1 <= 71 }
+- ${ payload % 24 == 0 and 0 <= payload <= 8952 }
+
+templates:
+  imports: import gr_iqnet
+  make: |-
+    gr_iqnet.source(
+        host=${host},
+        type='${type}',
+        wire='${wire}',
+        channels='${channels}',
+        samp_rate=${samp_rate},
+        decimation=${decimation},
+        center_freq=${center_freq},
+        bandwidth=${bandwidth},
+        gain0=${gain0},
+        gain1=${gain1},
+        agc0='${agc0}',
+        agc1='${agc1}',
+        uri=${uri},
+        radio='${radio}',
+        ctrl_port=${ctrl_port},
+        rx_port=${rx_port},
+        payload=${payload},
+        rcvbuf=${rcvbuf},
+        connect_timeout_ms=${connect_timeout_ms})
+  callbacks:
+  - set_samp_rate(${samp_rate})
+  - set_center_freq(${center_freq})
+  - set_bandwidth(${bandwidth})
+  - set_gain(${gain0}, 0)
+  - set_gain(${gain1}, 1)
+  - set_agc('${agc0}', 0)
+  - set_agc('${agc1}', 1)
+
+documentation: |-
+  Samples from a pluto-direct board (PlutoSky R2) straight over the network.
+
+  The AD9361 has one sample rate for both directions: with a source and a sink for the same
+  board samp_rate * decimation must be equal to samp_rate * interpolation. Automatic takes the
+  smallest factor that makes the sample rate possible.
+
+  Automatic chooses the factor while the flowgraph is stopped and keeps it while it runs. For a
+  rate that changes at run time choose a fixed factor that covers the whole range: the AD9361
+  needs samp_rate * decimation between 0.52 and 61.44 MSPS.
+
+  Full scale: 1.0 (float), 32752 (int16), 127 (int8).
+
+  Lost samples: the log says how many. The first sample after a gap has the tags rx_time,
+  rx_rate and rx_freq; rx_time jumps by the length of the gap. The port status sends a
+  dictionary with gaps and lost_samples, and the methods gaps() and lost_samples() can be read
+  by a Function Probe.
+
+  Message port cmd: a pair (key . value) or a dictionary with freq, rate, bandwidth, gain,
+  gain_mode, and chan (0 = A, 1 = B; without it all channels in use).
+
+file_format: 1

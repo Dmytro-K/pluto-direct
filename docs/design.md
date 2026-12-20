@@ -487,9 +487,16 @@ CAPS    -> CAPS pl=<0|1> tx=<0|1> decim=<max> interp=<max> channels=<1|2>
 - If the local oscillator of a direction is off (SoapySDR turns it off in `closeStream`), the daemon
   turns it on for the time of the stream.
 - `iqnet_proto.h` is identical, byte for byte, in `tezuka_fw/package/iqnet-kmod/src/` and
-  `SoapyPlutoPAPR/`.
+  `SoapyPlutoPAPR/iqnet/`.
 
-## 9. SoapySDR (`driver=tezuka`)
+## 9. Host
+
+The core in `SoapyPlutoPAPR/iqnet/` does the streams, the conversion of the samples and the control of
+the AD9361. The SoapySDR module links it; the layers in `host/` use its C interface `iqnet.h`
+([host.md](host.md) has a picture). Each stream has one libuv loop and one I/O thread. For RX the
+thread fills a ring, for TX it sends what the credit of the board allows.
+
+SoapySDR (`driver=tezuka`):
 
 - `tezuka_tx_transport=iio|udp`: `udp` by default with `tezuka_transport=udp` and
   `tezuka_udp_path=pl`, otherwise `iio`.

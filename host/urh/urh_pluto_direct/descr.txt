@@ -1,0 +1,1 @@
+Adds the device Pluto-direct (PlutoSky R2 with the pluto-direct firmware). It is available whether or not this plugin is enabled.
