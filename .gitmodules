@@ -9,3 +9,6 @@
 	path = SoapyPlutoPAPR
 	url = https://github.com/Dmytro-K/SoapyPlutoPAPR.git
 	branch = master
+[submodule "host/iqnet/getopt-plus"]
+	path = host/iqnet/getopt-plus
+	url = https://github.com/Dmytro-K/getopt-plus.git

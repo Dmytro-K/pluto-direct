@@ -63,7 +63,16 @@ SoapySDRUtil --args="driver=tezuka,hostname=<board address>,tezuka_transport=udp
 ```
 
 GNU Radio, SDR++ and URH have their own way in, without SoapySDR. [host.md](docs/host.md) shows it,
-for Linux and for Windows.
+for Linux and for Windows. For the command line there is `iqnet`, which sets the radio, receives
+and transmits:
+
+```bash
+make iqnet && sudo cmake --install build/iqnet
+```
+
+```bash
+iqnet --host <board address> rx -f 433.92M -r 2.5M -d 10 capture.cs16
+```
 
 Before you transmit, connect a load or an antenna you may use, and turn the output down. Never
 connect the output to another receiver without an attenuator. You are responsible for following
@@ -76,7 +85,7 @@ the radio rules of your country.
 | `hdl/` | the FPGA design in SystemVerilog, its testbenches, constraints and Tcl build |
 | `tezuka_fw/` | firmware (submodule, fork of [F5OEO/tezuka_fw](https://github.com/F5OEO/tezuka_fw)): kernel driver `iqnet`, daemon `iqnetd`, test tools `iqnet_rx` and `iqnet_tx`, board `plutodirect` |
 | `SoapyPlutoPAPR/` | SoapySDR module and the C library `iqnet` (submodule, fork of [F5OEO/SoapyPlutoPAPR](https://github.com/F5OEO/SoapyPlutoPAPR)) |
-| `host/` | blocks for GNU Radio, module for SDR++, device for URH |
+| `host/` | blocks for GNU Radio, module for SDR++, device for URH, command line tool `iqnet` |
 | `docs/` | documentation |
 | `Makefile` | builds and tests everything, see `make help` |
 
@@ -84,6 +93,8 @@ the radio rules of your country.
 
 - [usage.md](docs/usage.md): installation, SoapySDR, jumbo frames, checks, troubleshooting
 - [host.md](docs/host.md): GNU Radio, SDR++, URH, and Windows
+- [host/iqnet](host/iqnet/README.md): `iqnet`, one command line tool to set the radio, receive and
+  transmit, with shell completion
 - [results.md](docs/results.md): what has been measured on the board, and what has not yet
 - [hdl.md](docs/hdl.md): building and changing the FPGA design
 - [design.md](docs/design.md): data path, wire format, registers, control protocol
@@ -93,6 +104,7 @@ the radio rules of your country.
 ```bash
 make test && make lint   # simulation of the FPGA design, needs Verilator 5
 make check               # board daemon and host software against a model of the board
+make check-iqnet         # only iqnet and its completion in bash and zsh
 ```
 
 ## License

@@ -8,6 +8,7 @@
 #   make soapy             host SoapySDR module (driver=tezuka) and the library libiqnet
 #   make wheels            packages for GNU Radio and URH, in build/dist
 #   make sdrpp             module for SDR++
+#   make iqnet             command line tool iqnet, with bash, zsh and PowerShell completion
 #   make tools             host test tools: iqnet_rx, iqnet_tx
 #   make check             tests of the board daemon and of the host software, on this PC
 #   make clean             remove build/
@@ -18,6 +19,7 @@
 #   VIVADO_JOBS  parallel Vivado runs (default 16)
 #   PYTHON       Python of GNU Radio and URH (default python3)
 #   SDRPP_SRC    source tree of SDR++ (default: downloaded to build/sdrpp-src)
+#   IQNET_PREFIX install prefix of iqnet (default /usr/local)
 
 -include local.mk
 
@@ -31,8 +33,8 @@ RTL := $(RTL_PKG) $(filter-out $(RTL_PKG) $(HDL)/rtl/system_top.sv,$(sort $(wild
 TBS := $(sort $(basename $(notdir $(wildcard $(HDL)/tb/tb_*.sv))))
 TB ?= $(TBS)
 
-.PHONY: help bitstream test lint firmware flash soapy wheels sdrpp tools \
-	check check-sdrpp clean
+.PHONY: help bitstream test lint firmware flash soapy wheels sdrpp iqnet tools \
+	check check-sdrpp check-iqnet clean
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
@@ -189,6 +191,18 @@ sdrpp: | $(SDRPP_SRC)
 	cmake --build $(SDRPP_BUILD) -j
 	@echo "install: $(PYTHON) host/sdrpp/install.py $(SDRPP_BUILD)/pluto_direct_source.so"
 
+IQNET_BUILD := $(BUILD)/iqnet
+IQNET_PREFIX ?= /usr/local
+
+iqnet:
+	cmake -G Ninja -S host/iqnet -B $(IQNET_BUILD) -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=$(IQNET_PREFIX)
+	cmake --build $(IQNET_BUILD)
+	@echo "install: sudo cmake --install $(IQNET_BUILD)  (or add --prefix ~/.local, without sudo)"
+
+check-iqnet: iqnet
+	ctest --test-dir $(IQNET_BUILD) --output-on-failure
+
 TOOL_DIRS = $(patsubst %/Makefile,%,$(wildcard $(FW)/app/iqnet_*/Makefile))
 
 tools:
@@ -202,6 +216,7 @@ check:
 	$(PYTHON) -m pytest -q -p no:cacheprovider host/tests
 	$(PYTHON) -m pytest -q -p no:cacheprovider host/gnuradio/tests
 	$(PYTHON) -m pytest -q -p no:cacheprovider host/urh/tests
+	$(MAKE) check-iqnet
 	@if [ -d "$(SDRPP_SRC)" ]; then $(MAKE) check-sdrpp; \
 		else echo "SDR++ module not tested: make sdrpp first"; fi
 

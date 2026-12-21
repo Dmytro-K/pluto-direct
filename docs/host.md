@@ -8,6 +8,7 @@ The board works with GNU Radio, SDR++ and URH directly, and with every other pro
 | SDR++ | yes | SDR++ cannot | [host/sdrpp](../host/sdrpp/README.md) |
 | URH 2.10 | yes | yes | [host/urh](../host/urh/README.md) |
 | any program with SoapySDR | yes | yes | [usage.md](usage.md#running-with-soapysdr) |
+| the command line, `iqnet` | yes | yes | [host/iqnet](../host/iqnet/README.md) |
 | your own, in C or Python | yes | yes | [iqnet.h](https://github.com/Dmytro-K/SoapyPlutoPAPR/blob/master/iqnet/iqnet.h) |
 
 > [!NOTE]
@@ -40,7 +41,7 @@ What you need depends on the program:
 | URH | MSYS2, once | URH from its installer, or Python 3.13 |
 | SDR++ | Visual Studio 2022 | the nightly build of SDR++ |
 
-SDR++ is the exception, because a C++ module has to come from the same compiler as the program that loads it.
+SDR++ is the exception, because a C++ module has to come from the same compiler as the program that loads it. `iqnet.exe` is built in MSYS2 as well; so far it has only been run under wine.
 
 First let the computer check itself, in the shell "MSYS2 UCRT64", in `SoapyPlutoPAPR`. It needs no board:
 
@@ -70,7 +71,7 @@ Set the network adapter to "bridged". Behind NAT the samples go to the address o
 make soapy wheels
 ```
 
-builds the library, the SoapySDR module and the packages for GNU Radio and URH in `build/dist`. `make sdrpp` builds the module for SDR++; it downloads the source of SDR++ for its headers. Both print how to install the result.
+builds the library, the SoapySDR module and the packages for GNU Radio and URH in `build/dist`. `make sdrpp` builds the module for SDR++; it downloads the source of SDR++ for its headers. `make iqnet` builds the command line tool `iqnet` with its completion for bash, zsh and PowerShell. All of them print how to install the result.
 
 Every program loses samples without a larger receive buffer:
 

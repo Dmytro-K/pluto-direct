@@ -61,5 +61,8 @@ They come from the [F5OEO fork of maia-sdr](https://github.com/F5OEO/maia-sdr) (
     have libuv (MIT) inside, and beside it libiio and libad9361 (LGPL-2.1) with the libraries these
     need. Add their license texts: `host/mkwheel.py --license NAME=FILE`.
   - The module for SDR++ is built with parts of SDR++, so the binary is under GPL-3.0.
+  - The tool `iqnet` contains the library `iqnet` and libuv (both MIT) and
+    [getopt-plus](https://github.com/Dmytro-K/getopt-plus) (BSD 2-Clause). It loads libiio and
+    libad9361 at run time.
 
 This is a summary, not legal advice.

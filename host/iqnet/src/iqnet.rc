@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// The manifest of iqnet.exe: UTF-8 as the code page of the process (Windows 10 1903 and later),
+// so that argv and fopen() take any file name.
+1 24 "iqnet.manifest"

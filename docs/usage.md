@@ -126,7 +126,20 @@ flowchart LR
 
 ## Checks without SoapySDR
 
-There are two tools for this, `iqnet_rx` and `iqnet_tx`. Build them:
+For everyday work there is [`iqnet`](../host/iqnet/README.md): it sets the radio, receives and
+transmits, and `iqnet tx --wave pattern` sends the same pattern as `iqnet_tx -w pattern`, so its
+captures go through `iqcmp.py check` as well. Build it with `make iqnet`.
+
+```bash
+iqnet --host $IP set rx -f 433.92M -r 2.5M
+```
+
+```bash
+iqnet --host $IP rx -d 10 capture.cs16
+```
+
+The two tools below, `iqnet_rx` and `iqnet_tx`, are for diagnostics: they talk to the board
+without libiio and never change the radio settings. Build them:
 
 ```bash
 make tools

@@ -1,0 +1,6 @@
+# The shell scripts must keep LF line ends on Windows too (core.autocrlf): bash and zsh fail
+# on a carriage return. The build also strips them from the completion templates.
+complete/shells/* text eol=lf
+*.bash text eol=lf
+*.sh text eol=lf
+*.zsh text eol=lf
