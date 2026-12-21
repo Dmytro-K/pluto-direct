@@ -152,6 +152,38 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS iqnet RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 complete_install(iqnet)
+
+# On Windows the install also takes libiio, libad9361 and the DLLs they and iqnet.exe need, so
+# that bin/ works without MSYS2. On Linux and macOS the package manager provides them.
+if(WIN32)
+    option(IQNET_INSTALL_RUNTIME "Install libiio, libad9361 and the DLLs they need beside iqnet"
+        ON)
+    set(IQNET_RUNTIME_DIRS "" CACHE STRING
+        "Folders with DLLs for the install, searched before the folder of the compiler")
+endif()
+if(WIN32 AND IQNET_INSTALL_RUNTIME)
+    get_filename_component(compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+    set(search ${IQNET_RUNTIME_DIRS})
+    foreach(dir IN LISTS CMAKE_PREFIX_PATH CMAKE_FIND_ROOT_PATH)
+        list(APPEND search "${dir}/bin")
+    endforeach()
+    list(APPEND search "${compiler_dir}")
+    list(TRANSFORM search REPLACE "\\\\" "/")
+    if(MSVC)
+        set(objdump dumpbin)
+    elseif(CMAKE_OBJDUMP)
+        set(objdump "${CMAKE_OBJDUMP}")
+    else()
+        find_program(IQNET_OBJDUMP NAMES objdump llvm-objdump REQUIRED)
+        set(objdump "${IQNET_OBJDUMP}")
+    endif()
+    install(CODE "
+        set(IQNET_EXE \"$<TARGET_FILE:iqnet>\")
+        set(IQNET_SEARCH \"${search}\")
+        set(IQNET_OBJDUMP \"${objdump}\")
+        set(IQNET_BINDIR \"${CMAKE_INSTALL_BINDIR}\")")
+    install(SCRIPT cmake/install_runtime.cmake)
+endif()
 # the same files, for the tests of the completion in real shells
 set(IQNET_COMPLETION_DIR "${CMAKE_CURRENT_BINARY_DIR}/completion")
 complete_generate(iqnet "${IQNET_COMPLETION_DIR}" completion_files)

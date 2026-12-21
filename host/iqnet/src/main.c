@@ -14,6 +14,7 @@
 #include "num.h"
 #include "opts.h"
 #include "platform.h"
+#include "status.h"
 
 #ifndef IQNET_TOOL_VERSION
 #define IQNET_TOOL_VERSION "0"
@@ -314,7 +315,7 @@ int main(int argc, char **argv)
     iqnet_set_log(0 == global.verbose   ? IQNET_LOG_WARNING
                   : 1 == global.verbose ? IQNET_LOG_INFO
                                         : IQNET_LOG_DEBUG,
-                  NULL, NULL);
+                  status_log, NULL);
     r = c->run(&global, argc - index, argv + index);
     opts_cleanup(opts_global_args);
     return r;

@@ -55,6 +55,7 @@ arg_t opts_tx_args[] = {
      "n:",
      NULL},
     OPTS_ARG_PAYLOAD,
+    OPTS_ARG_JUMBO,
     {{"start-level", required_argument, NULL, 0},
      "BYTES  in the FIFO of the board before it plays (default: half of it)",
      0,

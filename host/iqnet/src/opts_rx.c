@@ -42,6 +42,7 @@ arg_t opts_rx_args[] = {
      "n:",
      NULL},
     OPTS_ARG_PAYLOAD,
+    OPTS_ARG_JUMBO,
     {{"port", required_argument, NULL, 0},
      "PORT  local UDP port of the data (default 30432, 0 = any)",
      0,

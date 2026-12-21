@@ -355,6 +355,7 @@ static int rx_run(const global_opts_t *global, const rx_opts_t *o, iqnet_device 
     rx_limits_t lim = {o->samples, -1.0, -1.0};
     size_t chunk = 0;
     size_t blocks_n = 0;
+    double started = 0.0;
     int rc = 0;
 
     caps.struct_size = sizeof(caps);
@@ -399,6 +400,8 @@ static int rx_run(const global_opts_t *global, const rx_opts_t *o, iqnet_device 
     stream.channels = o->radio.channels;
     stream.flags = 0 != o->cs16_full ? IQNET_STREAM_CS16_FULL : 0u;
     timespec_get(&meta.start, TIME_UTC);
+    /* the board sends from here on; what comes before the clock starts would raise the rate */
+    started = plat_now();
     rc = iqnet_rx_start(device, &stream);
     if (IQNET_OK != rc)
     {
@@ -439,6 +442,8 @@ static int rx_run(const global_opts_t *global, const rx_opts_t *o, iqnet_device 
     }
 
     status = status_begin(0 == o->quiet);
+    status.start = started;
+    status.last = started;
     if ((0.0 <= o->duration) && (0.0 > lim.deadline))
     {
         lim.give_up = status.start + o->duration * 1.1 + 2.0;

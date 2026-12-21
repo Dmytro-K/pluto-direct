@@ -106,6 +106,13 @@ if(CMAKE_CROSSCOMPILING OR NOT Python3_FOUND)
     return()
 endif()
 
+# on Windows the server handles Ctrl+C through libuv, which only the build from sources has here
+if(WIN32 AND NOT TARGET iqnet_uv)
+    message(STATUS "iqnet: no tests with the board model: on Windows they need IQNET_SOURCE_DIR")
+    return()
+endif()
+
+# built as in SoapyPlutoPAPR/test/CMakeLists.txt
 add_library(iqnet_fake_board STATIC "${IQNET_TEST_SOURCE_DIR}/fake_board.cpp"
     "${IQNET_TEST_SOURCE_DIR}/sockets.cpp")
 target_include_directories(iqnet_fake_board PUBLIC "${IQNET_TEST_SOURCE_DIR}"
@@ -116,6 +123,13 @@ target_link_libraries(fake_board_server PRIVATE iqnet_fake_board)
 add_library(fake_iio MODULE "${IQNET_TEST_SOURCE_DIR}/fake_iio.cpp")
 target_include_directories(fake_iio PRIVATE "${IQNET_TEST_IIO_INCLUDE_DIR}"
     "${IQNET_TEST_AD9361_INCLUDE_DIR}")
+if(WIN32)
+    target_compile_definitions(iqnet_fake_board PRIVATE _USE_MATH_DEFINES)  # M_PI
+    target_link_libraries(iqnet_fake_board PUBLIC ws2_32)
+    target_link_libraries(fake_board_server PRIVATE iqnet_uv)
+    target_compile_definitions(fake_iio PRIVATE _USE_MATH_DEFINES LIBIIO_EXPORTS
+        LIBAD9361_EXPORTS)
+endif()
 foreach(target iqnet_fake_board fake_board_server fake_iio)
     set_target_properties(${target} PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 endforeach()

@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "iqnet.h"
+
 typedef struct
 {
     int enabled;
@@ -28,5 +30,9 @@ void status_print(status_t *s, double now, uint64_t samples, const char *text);
 
 /** Ends the line on a terminal, so that other messages begin on their own. */
 void status_end(status_t *s);
+
+/** Prints a message of the library (iqnet_set_log) so that it does not run into the status line.
+ */
+void IQNET_CALL status_log(int level, const char *text, void *user);
 
 #endif /* IQNET_STATUS_H */

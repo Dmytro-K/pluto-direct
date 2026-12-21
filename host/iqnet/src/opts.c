@@ -390,7 +390,17 @@ int opts_payload_parse(const char *name, const arg_t *args, uint32_t *payload)
     const char *v = opts_value(args, "payload");
 
     *payload = 0;
-    if ((NULL != v) && ((0 != num_parse_uint(v, 24, 8952, payload)) || (0 != *payload % 24u)))
+    if (0 != opts_count(args, "jumbo"))
+    {
+        if (NULL != v)
+        {
+            return opts_error(name, "--jumbo and --payload: give one of them");
+        }
+        *payload = OPTS_PAYLOAD_JUMBO;
+        return 0;
+    }
+    if ((NULL != v) &&
+        ((0 != num_parse_uint(v, 24, OPTS_PAYLOAD_JUMBO, payload)) || (0 != *payload % 24u)))
     {
         return opts_error(name, "invalid --payload '%s': a multiple of 24 from 24 to 8952", v);
     }

@@ -15,8 +15,8 @@ export IP=192.168.1.20
 >
 > Ethernet on this board runs through the FPGA. If a bitstream does not work, the board cannot be reached over the network, and the old firmware can only be restored from the card.
 
-1. Build the images: `make firmware` (see [hdl.md](hdl.md#what-you-need) for what it needs).
-2. Take a separate SD card with a single FAT32 partition and copy **everything** from `tezuka_fw/output/plutodirect/images/sdimg/` to it.
+1. Build the images: `make sdcard` (see [hdl.md](hdl.md#what-you-need) for what it needs). It builds the bitstream and the firmware and puts everything for the card into `build/sdcard/`, with `uEnv.txt` set up as `make flash` leaves it: the bitstream `pluto_direct_top.bin` selected and both channels on (`mode=2r2t`). `SD_DIR=<folder>` puts the files elsewhere, for example straight onto the mounted card.
+2. Take a separate SD card with a single FAT32 partition and copy **everything** from `build/sdcard/` to it.
 3. Do not bring over `uboot.env` from the old card: it holds the old boot commands.
 4. Set the board to boot from SD and switch it on.
 
@@ -80,7 +80,7 @@ An MTU of 9000 fits about 5 % more samples into the gigabit, and takes CS8 up to
 sudo nmcli con mod <profile> 802-3-ethernet.mtu 9000 && sudo nmcli con up <profile>
 ```
 
-The datagram size is set separately: `tezuka_udp_payload=8952` in SoapySDR, or `-l 8952` in `iqnet_rx` and `iqnet_tx` (8928 for two channels in CS12).
+The datagram size is set separately: `--jumbo` in `iqnet`, `tezuka_udp_payload=8952` in SoapySDR, or `-l 8952` in `iqnet_rx` and `iqnet_tx` (8928 for two channels in CS12). On Windows the MTU is a setting of the network adapter: [host.md](host.md#jumbo-frames).
 
 ## Speed
 

@@ -120,6 +120,8 @@ void radio_describe(const radio_state_t *s, uint32_t channels, char *buffer, siz
     const char *names = IQNET_CHANNEL_AB == channels  ? "channels A and B"
                         : IQNET_CHANNEL_B == channels ? "channel B"
                                                       : "channel A";
+    const int ch = IQNET_CHANNEL_B == channels ? 1 : 0;
+    const int agc = s->agc[ch];
     char rate[32];
     char freq[32];
 
@@ -130,8 +132,14 @@ void radio_describe(const radio_state_t *s, uint32_t channels, char *buffer, siz
     }
     num_format(rate, sizeof(rate), s->rate, "SPS");
     num_format(freq, sizeof(freq), s->freq, "Hz");
-    snprintf(buffer, size, "%s at %s, gain %g dB, %s", rate, freq,
-             s->gains[IQNET_CHANNEL_B == channels ? 1 : 0], names);
+    if ((0 < agc) && (4 > agc))
+    {
+        /* the AGC sets it: the value is only that of this moment */
+        snprintf(buffer, size, "%s at %s, gain %g dB by AGC %s, %s", rate, freq, s->gains[ch],
+                 agc_names[agc], names);
+        return;
+    }
+    snprintf(buffer, size, "%s at %s, gain %g dB, %s", rate, freq, s->gains[ch], names);
 }
 
 radio_state_t radio_read(iqnet_device *device, int direction, uint32_t channels_n)

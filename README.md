@@ -45,11 +45,11 @@ You need a PlutoSky R2, a spare SD card, a gigabit network, Vivado 2026.1, and w
 git clone --recursive https://github.com/Dmytro-K/pluto-direct.git
 cd pluto-direct
 echo 'VIVADO_DIR := /opt/Xilinx/2026.1/Vivado' > local.mk   # only if vivado is not in PATH
-make firmware
+make sdcard
 ```
 
-Copy everything from `tezuka_fw/output/plutodirect/images/sdimg/` to a FAT32 card and boot the
-board from it. Later updates go over the network: `make flash IP=<board address>`.
+Copy everything from `build/sdcard/` to a FAT32 card and boot the board from it. Later updates go
+over the network: `make flash IP=<board address>`.
 
 On the computer, build and install the SoapySDR module (it needs the development files of
 SoapySDR, libuv, libiio and libad9361):

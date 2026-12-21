@@ -4,6 +4,7 @@
 #   make test [TB=tb_x]    simulate the testbenches of hdl/tb (Verilator)
 #   make lint [TOP=x]      Verilator lint of the synthesisable sources
 #   make firmware          SD card images with this bitstream (tezuka_fw, board plutodirect)
+#   make sdcard            the firmware and everything for a new SD card, in build/sdcard
 #   make flash IP=<addr>   copy the images to the running board, select the bitstream, reboot
 #   make soapy             host SoapySDR module (driver=tezuka) and the library libiqnet
 #   make wheels            packages for GNU Radio and URH, in build/dist
@@ -18,8 +19,9 @@
 #                (default: the one whose vivado is in PATH)
 #   VIVADO_JOBS  parallel Vivado runs (default 16)
 #   PYTHON       Python of GNU Radio and URH (default python3)
-#   SDRPP_SRC    source tree of SDR++ (default: downloaded to build/sdrpp-src)
+#   SDRPP_SRC    source tree of SDR++ (default: CMake clones it into build/sdrpp/thirdparty)
 #   IQNET_PREFIX install prefix of iqnet (default /usr/local)
+#   SD_DIR       where make sdcard puts the files (default build/sdcard)
 
 -include local.mk
 
@@ -33,7 +35,7 @@ RTL := $(RTL_PKG) $(filter-out $(RTL_PKG) $(HDL)/rtl/system_top.sv,$(sort $(wild
 TBS := $(sort $(basename $(notdir $(wildcard $(HDL)/tb/tb_*.sv))))
 TB ?= $(TBS)
 
-.PHONY: help bitstream test lint firmware flash soapy wheels sdrpp iqnet tools \
+.PHONY: help bitstream test lint firmware sdcard flash soapy wheels sdrpp iqnet tools \
 	check check-sdrpp check-iqnet clean
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
@@ -155,6 +157,20 @@ grep "^mode=" /boot/uEnv.txt | tail -n 1 | grep -q 2r2t || \
 	sync$(if $(filter 1,$(REBOOT)), && reboot)
 endef
 
+# Everything for a new card with one FAT32 partition, set up as make flash leaves a card: this
+# bitstream selected and both channels on. Files already in SD_DIR are overwritten, not removed.
+SD_DIR ?= $(BUILD)/sdcard
+SD_IMAGES := $(FW)/output/$(BOARD)/images/sdimg
+
+sdcard: firmware
+	@test -f $(SD_IMAGES)/$(BITSTREAM) || { echo "$(SD_IMAGES)/$(BITSTREAM) is missing"; exit 1; }
+	mkdir -p $(SD_DIR)
+	cp -r $(SD_IMAGES)/. $(SD_DIR)/
+	sed -i -e 's/^bitstream_image=.*/bitstream_image=$(BITSTREAM)/' -e '/^mode=/d' \
+		$(SD_DIR)/uEnv.txt
+	printf '\nmode=2r2t\n' >> $(SD_DIR)/uEnv.txt
+	@echo "copy everything in $(SD_DIR) to the card"
+
 flash:
 	$(MAKE) -C $(FW) flash BOARD=$(BOARD) BITSTREAMS="pluto_direct_top.bin" EXTRA_BITSTREAMS= \
 		BITSTREAM="$(BITSTREAM)" REBOOT=0 $(if $(IP),IP="$(IP)")
@@ -179,17 +195,16 @@ wheels: soapy
 	@echo "install: $(PYTHON) -m pip install --user --break-system-packages <wheel>"
 	@echo "then for GNU Radio: $(PYTHON) -m gr_iqnet install, and for URH: urh-pluto-direct"
 
+# CMake clones the sources of SDR++ and libuv into the build directory unless SDRPP_SRC is set.
 # Only the headers of SDR++ are used. They have to fit the installed SDR++.
-SDRPP_SRC ?= $(BUILD)/sdrpp-src
+SDRPP_SRC ?=
 SDRPP_BUILD := $(BUILD)/sdrpp
+SDRPP_SOURCE = $(if $(SDRPP_SRC),-DSDRPP_SOURCE_DIR=$(abspath $(SDRPP_SRC)))
 
-$(BUILD)/sdrpp-src:
-	git clone --depth 1 https://github.com/AlexandreRouma/SDRPlusPlus $@
-
-sdrpp: | $(SDRPP_SRC)
-	cmake -S host/sdrpp -B $(SDRPP_BUILD) -DSDRPP_SOURCE_DIR=$(abspath $(SDRPP_SRC))
+sdrpp:
+	cmake -S host/sdrpp -B $(SDRPP_BUILD) $(SDRPP_SOURCE)
 	cmake --build $(SDRPP_BUILD) -j
-	@echo "install: $(PYTHON) host/sdrpp/install.py $(SDRPP_BUILD)/pluto_direct_source.so"
+	@echo "install: cmake --build $(SDRPP_BUILD) --target install_module (SDR++ closed)"
 
 IQNET_BUILD := $(BUILD)/iqnet
 IQNET_PREFIX ?= /usr/local
@@ -217,11 +232,10 @@ check:
 	$(PYTHON) -m pytest -q -p no:cacheprovider host/gnuradio/tests
 	$(PYTHON) -m pytest -q -p no:cacheprovider host/urh/tests
 	$(MAKE) check-iqnet
-	@if [ -d "$(SDRPP_SRC)" ]; then $(MAKE) check-sdrpp; \
-		else echo "SDR++ module not tested: make sdrpp first"; fi
+	$(MAKE) check-sdrpp
 
 check-sdrpp:
-	cmake -S host/sdrpp -B $(BUILD)/sdrpp-test -DSDRPP_SOURCE_DIR=$(abspath $(SDRPP_SRC)) \
+	cmake -S host/sdrpp -B $(BUILD)/sdrpp-test $(SDRPP_SOURCE) \
 		-DIQNET_BUILD=$(abspath $(BUILD)/soapy-test) -DPLUTO_DIRECT_BUILD_TESTS=ON
 	cmake --build $(BUILD)/sdrpp-test -j
 	ctest --test-dir $(BUILD)/sdrpp-test --output-on-failure

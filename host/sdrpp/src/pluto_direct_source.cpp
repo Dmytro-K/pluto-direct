@@ -50,6 +50,9 @@ const char SOURCE_NAME[] = "pluto-direct";
 const double DEFAULT_FREQUENCY = 100e6;
 const int DEFAULT_RATE = 4000000;
 const float MAX_GAIN = 71.0F;
+// I/Q bytes per datagram: the default for an MTU of 1500, and the most for one of 9000
+const uint32_t STD_PAYLOAD = 1440;
+const uint32_t JUMBO_PAYLOAD = 8952;
 const size_t STATUS_COLUMNS = 38;  // what fits into the menu at its usual width
 
 ConfigManager config;
@@ -231,7 +234,7 @@ private:
         // not in the menu
         ctrl_port = uint32_t(std::clamp(load("controlPort", 0), 0, 65535));
         rx_port = uint32_t(std::clamp(load("rxPort", 0), 0, 65535));
-        payload = uint32_t(std::clamp(load("payload", 0), 0, 8952));
+        payload = uint32_t(std::clamp(load("payload", 0), 0, int(JUMBO_PAYLOAD)));
         config.release();
     }
 
@@ -301,6 +304,13 @@ private:
         label("Channel");
         if (SmGui::Combo("##pluto_direct_channel", &channel_id, channels.txt))
             save("channel", channels.key(channel_id));
+        // needs an MTU of 9000 here and on every switch; any payload above 1440 counts as on
+        bool jumbo = payload > STD_PAYLOAD;
+        if (SmGui::Checkbox("Jumbo frames##pluto_direct_jumbo", &jumbo))
+        {
+            payload = jumbo ? JUMBO_PAYLOAD : 0;
+            save("payload", int(payload));
+        }
         if (running)
             SmGui::EndDisabled();
 

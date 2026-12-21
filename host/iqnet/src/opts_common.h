@@ -41,6 +41,12 @@
      0,                                                                                           \
      "p:",                                                                                        \
      NULL}
+#define OPTS_ARG_JUMBO                                                                            \
+    {{"jumbo", no_argument, NULL, 0},                                                             \
+     "jumbo frames, --payload 8952; needs MTU 9000 here and on every switch",                     \
+     0,                                                                                           \
+     NULL,                                                                                        \
+     NULL}
 #define OPTS_ARG_BUFFER                                                                           \
     {{"buffer", required_argument, NULL, 0},                                                      \
      "BYTES  memory between the network and the file (default 64Mi)",                             \
@@ -56,7 +62,10 @@ extern const cpl_choice_t opts_channel_choices[];
 extern const cpl_choice_t opts_wire_choices[];
 extern cpl_choice_t opts_format_choices[];
 
-/** --payload. @return 0 or OPTS_ERROR */
+/* 16 + 8952 + 8 + 20 bytes fit an MTU of 9000; the library rounds down to what the format needs */
+#define OPTS_PAYLOAD_JUMBO 8952u
+
+/** --payload and --jumbo. @return 0 or OPTS_ERROR */
 int opts_payload_parse(const char *name, const arg_t *args, uint32_t *payload);
 
 /** --buffer. @return 0 or OPTS_ERROR */

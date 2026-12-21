@@ -61,6 +61,38 @@ New-NetFirewallRule -DisplayName "pluto-direct" -Direction Inbound -Protocol UDP
 
 If you once refused when Windows asked about a program, there is a rule that blocks it, and that one wins. Delete it.
 
+### Jumbo frames
+
+Windows takes frames of 9000 bytes only if the driver of the network adapter is told so. That is a setting of the adapter, so it needs administrator rights once; it stays after a reboot. In a PowerShell as administrator, with the name of the adapter from `Get-NetAdapter`:
+
+```powershell
+Get-NetAdapterAdvancedProperty -Name "Ethernet" -RegistryKeyword "*JumboPacket"
+```
+
+```powershell
+Set-NetAdapterAdvancedProperty -Name "Ethernet" -RegistryKeyword "*JumboPacket" -RegistryValue 9014
+```
+
+The first command shows which values the driver takes (`ValidRegistryValues`); most take 9014, some 9000 or 9216. The adapter restarts, and its MTU follows. The same is "Jumbo Packet" or "Jumbo Frame" under Device Manager, the adapter, Properties, Advanced.
+
+Without administrator rights it cannot be done, and no program can work around it: the adapter drops larger frames before Windows sees them, and the board does not take fragmented datagrams. Without jumbo frames the speed is only about 5 % lower ([usage.md](usage.md#speed)).
+
+Whether the computer itself takes such frames can be checked without rights: this sends one frame of 9000 bytes that must not be split.
+
+```powershell
+ping -f -l 8972 192.168.1.20
+```
+
+The answer "Packet needs to be fragmented but DF set" means the MTU of the computer is still too small. Any other answer, even none, says nothing about the way to the board. That is shown by a capture: if it gets no samples while one without `--jumbo` does, a switch on the way drops the frames.
+
+```powershell
+iqnet --host 192.168.1.20 rx --jumbo -d 2 jumbo.cs16
+```
+
+In a virtual machine the adapter of the host and the virtual one both need it.
+
+Not yet tried with the board on Windows.
+
 ### Virtual machines
 
 Set the network adapter to "bridged". Behind NAT the samples go to the address of the host and do not reach the virtual machine. Such a machine shows whether the programs work; its speed says little about a real computer.

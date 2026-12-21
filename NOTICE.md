@@ -63,6 +63,7 @@ They come from the [F5OEO fork of maia-sdr](https://github.com/F5OEO/maia-sdr) (
   - The module for SDR++ is built with parts of SDR++, so the binary is under GPL-3.0.
   - The tool `iqnet` contains the library `iqnet` and libuv (both MIT) and
     [getopt-plus](https://github.com/Dmytro-K/getopt-plus) (BSD 2-Clause). It loads libiio and
-    libad9361 at run time.
+    libad9361 at run time. On Windows `cmake --install` puts them (LGPL-2.1) beside it with the
+    DLLs they need; whoever passes that folder on adds their license texts.
 
 This is a summary, not legal advice.

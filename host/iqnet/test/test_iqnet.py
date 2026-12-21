@@ -271,7 +271,8 @@ class Errors(BoardTest):
         self.assertFalse(os.path.exists(new))
 
     def test_wrong_options(self):
-        self.run_fails(2, "unrecognized option '--bogus'", "rx", "--bogus", "x")
+        # glibc: "unrecognized option '--bogus'", MinGW: "unknown option -- bogus"
+        self.run_fails(2, "bogus", "rx", "--bogus", "x")
         self.run_fails(2, "invalid --format 'wav'", "rx", "-F", "wav", "x")
         self.run_fails(2, "invalid --rate '0'", "tx", "-r", "0", "--wave", "tone")
         self.run_fails(2, "invalid --channels 'C'", "rx", "-c", "C", "x")
@@ -281,6 +282,7 @@ class Errors(BoardTest):
         self.run_fails(2, "--loop and --repeat need a file", "tx", "--loop", "-")
         self.run_fails(2, "--gain sets the gain by hand", "rx", "-g", "10", "-a", "slow", "x")
         self.run_fails(2, "unknown command 'rcv'", "rcv")
+        self.run_fails(2, "--jumbo and --payload", "rx", "--jumbo", "-p", "1440", "x")
         # rx and tx stream channel A unless told: a second gain would be ignored
         x = self.board.path("x.cs16")
         self.run_fails(2, "two gains need both channels", "rx", "-g", "30,40", "-n", "1", x)
@@ -347,6 +349,8 @@ SAMPLE_BYTES = {"cs16": 4, "cs8": 2, "cu8": 2, "cf32": 8, "cs12": 3}
 
 
 class Rx(BoardTest):
+    log = True  # test_jumbo reads the START line
+
     def check_saw(self, data, fmt, channels, n, full=False):
         channels_n = 2 if channels == "AB" else 1
         self.assertEqual(n * SAMPLE_BYTES[fmt] * channels_n, len(data))
@@ -408,6 +412,31 @@ class Rx(BoardTest):
             "rx", "-u", str(free_port()), "-p", "8952", "-r", "1M", "-n", "20000", "-"
         )
         self.check_saw(out, "cs16", "A", 20000)
+
+    def test_jumbo(self):
+        """--jumbo asks the board for 8952 bytes per datagram, as many as the format allows."""
+        for wire, channels, payload in (("cs16", "A", 8952), ("cs12", "AB", 8928)):
+            path = self.board.path("jumbo.cs16")
+            _, err = self.run_ok(
+                "rx",
+                "-u",
+                "0",
+                "-r",
+                "1M",
+                "-w",
+                wire,
+                "-c",
+                channels,
+                "--jumbo",
+                "-n",
+                "20000",
+                path,
+            )
+            with open(path, "rb") as f:
+                self.check_saw(f.read(), "cs16", channels, 20000)
+            with open(self.board.log) as f:
+                start = [line for line in f if line.startswith("START")][-1]
+            self.assertIn(f"payload={payload}", start)
 
     def test_sigmf(self):
         path = self.board.path("capture.sigmf-data")
@@ -475,6 +504,26 @@ class Rx(BoardTest):
         self.assertEqual("20", s["ad9361-phy|voltage0|in|hardwaregain"])
         self.assertEqual("manual", s["ad9361-phy|voltage0|in|gain_control_mode"])
         self.assertEqual("2000000", s["ad9361-phy|voltage0|in|rf_bandwidth"])
+
+    def test_agc_named(self):
+        """With the AGC on, the gain is only that of the moment: the line says so."""
+        _, err = self.run_ok("rx", "-u", "0", "-a", "slow", "-r", "1M", "-n", "1000", "-")
+        self.assertRegex(err, r"gain \S+ dB by AGC slow, channel A")
+        _, err = self.run_ok("rx", "-u", "0", "-g", "20", "-r", "1M", "-n", "1000", "-")
+        self.assertIn("gain 20 dB, channel A", err)
+
+    def test_rate_from_the_start(self):
+        """The summary counts the time from the start of the stream, so the rate is not higher
+        than that of the board, even when the start of the output takes long."""
+        path = self.board.path("old.cs16")
+        with open(path, "wb") as f:  # an old capture: cutting it takes a while
+            for _ in range(64):
+                f.write(bytes(4 << 20))
+        _, err = self.run_ok("rx", "-u", "0", "-r", "1M", "-n", "500k", path)
+        m = re.search(r"in [0-9.]+ s \(([0-9.]+) (k|M)SPS\)", err)
+        self.assertIsNotNone(m, err)
+        rate = float(m.group(1)) * (1e3 if "k" == m.group(2) else 1e6)
+        self.assertLessEqual(rate, 1e6, err)
 
 
 class RxLoss(BoardTest):
@@ -554,6 +603,12 @@ class Tx(BoardTest):
         self.assertIn("underflows=0", end)
         self.assertIn("bursts=1", end)
 
+    def test_jumbo(self):
+        v = np.arange(2 * 100000, dtype="<i2")
+        path = self.write("x.cs16", v.tobytes())
+        self.run_ok("tx", "-r", "1M", "--jumbo", path)
+        self.assertTrue(np.array_equal(v, self.board.played()[: len(v)]))
+
     def test_stdin_two_channels(self):
         rng = np.random.default_rng(2)
         v = (rng.integers(-2048, 2048, 4 * 50000) * 16).astype("<i2")  # A, B alternate
@@ -591,7 +646,9 @@ class Tx(BoardTest):
     def test_board_stops_taking(self):
         """A board that stops playing and reporting ends tx with an error, and the losses
         that only the final report of the board has are counted."""
-        p = self.board.start("tx", "-r", "1M", "--wave", "tone", "-d", "60", stderr=subprocess.PIPE)
+        p = self.board.start(
+            "tx", "-r", "1M", "--wave", "tone", "-d", "60", stderr=subprocess.PIPE
+        )
         time.sleep(1.0)
         self.board.fake("MUTE 1")
         rc, err = finish(p, 20)
@@ -599,6 +656,10 @@ class Tx(BoardTest):
         self.assertIn("the board has stopped taking data", err)
         self.assertRegex(err, r"[1-9]\d* without room")
 
+    @unittest.skipIf(
+        os.name != "nt" and TOOL.endswith(".exe"),
+        "wine cannot cancel a read of a Linux pipe; Windows itself can",
+    )
     def test_stdin_stays_open(self):
         """-n ends tx although the writer of stdin goes on, also within a block."""
         for n in (500000, 100000):
@@ -807,7 +868,14 @@ class Interrupt(BoardTest):
     def test_reader_goes_away(self):
         for quiet in (["-q"], []):
             p = self.board.start(
-                "rx", "-u", "0", "-r", "1M", *quiet, "-", stdout=subprocess.PIPE,
+                "rx",
+                "-u",
+                "0",
+                "-r",
+                "1M",
+                *quiet,
+                "-",
+                stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
             )
             self.assertEqual(100000, len(p.stdout.read(100000)))

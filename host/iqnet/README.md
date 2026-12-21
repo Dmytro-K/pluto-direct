@@ -44,6 +44,8 @@ Options of the build:
 | `-DIQNET_USE_INSTALLED=ON` | link an installed `libiqnet` instead of its sources; searched in `CMAKE_PREFIX_PATH` and the system, or given with `IQNET_LIBRARY` and `IQNET_INCLUDE_DIR` |
 | `-DLIBUV_SOURCE_DIR=...` | build libuv from these sources into the program |
 | `-DIQNET_TOOL_BUILD_TESTS=OFF` | no tests |
+| `-DIQNET_INSTALL_RUNTIME=OFF` | Windows: install only `iqnet.exe`, not the DLLs it needs (default ON) |
+| `-DIQNET_RUNTIME_DIRS=...` | Windows: more folders with DLLs for the install, searched before the folder of the compiler |
 
 ### Windows: MSYS2 UCRT64
 
@@ -57,10 +59,18 @@ cmake --build build/iqnet-ucrt
 cmake --install build/iqnet-ucrt
 ```
 
-`iqnet.exe` has the C++ runtime of GCC linked in; outside MSYS2 it may still need DLLs of MSYS2
-beside it (libuv, winpthread), which the cross build below does not. For the radio settings it
-loads `libiio.dll` and `libad9361.dll`, first from its own folder, then from the `PATH`. Visual
-Studio cannot build it: getopt-plus needs `getopt_long()` of MinGW or glibc.
+For the radio settings `iqnet.exe` loads `libiio.dll` and `libad9361.dll`, first from its own
+folder, then from the `PATH`. `cmake --install` therefore puts them beside it, together with every
+DLL that they and `iqnet.exe` need and that is not a part of Windows (libxml2, libusb, libuv,
+winpthread, ...): the installed `bin` folder works on a PC without MSYS2. It looks for them in the
+folder of the compiler (`/ucrt64/bin`). Installed into that folder itself, as above, nothing is
+copied. To make a folder to take elsewhere:
+
+```bash
+cmake --install build/iqnet-ucrt --prefix ~/iqnet
+```
+
+Visual Studio cannot build it: getopt-plus needs `getopt_long()` of MinGW or glibc.
 
 ### Windows: cross build on Linux
 
@@ -92,6 +102,7 @@ cmake --install build/iqnet --prefix ~/.local       # for one user
 | `share/bash-completion/completions/iqnet` | completion for bash |
 | `share/zsh/site-functions/_iqnet` | completion for zsh |
 | `share/iqnet/iqnet.ps1` | completion for PowerShell |
+| `bin/*.dll` | Windows only: `libiio.dll`, `libad9361.dll` and the DLLs they and `iqnet.exe` need |
 
 ## Shell completion
 
@@ -201,6 +212,7 @@ before the start) and:
 | `-d, --duration TIME` | stop after this long (counted in samples, so exact). If the data stop, a warning comes after 3 s, and at 1.1 × TIME + 2 s it ends with exit status 1 |
 | `-n, --samples N` | stop after N samples per channel |
 | `-p, --payload BYTES` | I/Q bytes per datagram, multiple of 24, at most 8952 (jumbo frames); default 1440 |
+| `--jumbo` | jumbo frames: the same as `-p 8952`, rounded down to 8928 for two channels in CS12. The MTU of 9000 has to be set on the computer and on every switch on the way ([usage.md](../../docs/usage.md#jumbo-frames)) |
 | `-u, --port PORT` | local UDP port of the data, default 30432; 0 takes a free one |
 | `--sigmf` | write SigMF metadata: `x.sigmf-data` gets `x.sigmf-meta`, any other name `NAME.sigmf-meta`, which names the data file in `core:dataset` |
 | `--fill-gaps` | write zeros for lost samples, so the time in the file stays right |
@@ -239,7 +251,7 @@ Plays FILE, stdin with `-`, or a generator. It takes the options of `set` and:
 | `-l, --loop` | play the file again and again (until `-d`, `-n` or Ctrl+C) |
 | `--repeat N` | play the file N times |
 | `-d, --duration TIME`, `-n, --samples N` | stop after so long or so many samples per channel; a generator runs until Ctrl+C without them. A board that plays nothing for 2 s while data wait ends `tx` with exit status 1 |
-| `-p, --payload BYTES` | as in `rx` |
+| `-p, --payload BYTES`, `--jumbo` | as in `rx` |
 | `--start-level BYTES` | bytes in the FIFO of the board before it starts to play; default half of it |
 | `--ignore-loss` | exit status 0 even after an underflow or lost datagrams |
 | `--buffer BYTES`, `-q, --quiet` | as in `rx` |

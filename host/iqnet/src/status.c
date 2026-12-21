@@ -48,3 +48,13 @@ void status_end(status_t *s)
         s->shown = 0;
     }
 }
+
+void IQNET_CALL status_log(int level, const char *text, void *user)
+{
+    (void)level;
+    (void)user;
+    /* rx and tx keep their status line on the terminal without a newline: clear it first, the
+       next status line is drawn again below the message */
+    fprintf(stderr, "%s%s\n", plat_isatty(stderr) ? "\r\033[K" : "", text);
+    fflush(stderr);
+}
