@@ -21,7 +21,7 @@ CPU of the board only sets things up and never touches a sample.
   sent, with no datagram lost (measured, see [results](docs/results.md)).
 - Up to 39 MSPS with full 12-bit samples, or 61 MSPS in CS8 with jumbo frames.
 - Works directly with [GNU Radio](host/gnuradio/README.md), [SDR++](host/sdrpp/README.md) and
-  [URH](host/urh/README.md), and through SoapySDR with many more.
+  [URH](host/urh/README.md), and through SoapySDR with [Gqrx](host/gqrx/README.md) and many more.
 - Lost packets become silence of the same length, so the signal never shifts in time.
 
 ```mermaid

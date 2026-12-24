@@ -7,12 +7,13 @@ The board works with GNU Radio, SDR++ and URH directly, and with every other pro
 | GNU Radio 3.10 | yes | yes | [host/gnuradio](../host/gnuradio/README.md) |
 | SDR++ | yes | SDR++ cannot | [host/sdrpp](../host/sdrpp/README.md) |
 | URH 2.10 | yes | yes | [host/urh](../host/urh/README.md) |
+| Gqrx | yes | Gqrx cannot | [host/gqrx](../host/gqrx/README.md) |
 | any program with SoapySDR | yes | yes | [usage.md](usage.md#running-with-soapysdr) |
 | the command line, `iqnet` | yes | yes | [host/iqnet](../host/iqnet/README.md) |
 | your own, in C or Python | yes | yes | [iqnet.h](https://github.com/Dmytro-K/SoapyPlutoPAPR/blob/master/iqnet/iqnet.h) |
 
 > [!NOTE]
-> The layers for GNU Radio, SDR++ and URH were tested on Linux against a model of the board. They were not tried with the board yet. On Windows nothing has been run yet, only the library and its tests under wine.
+> The layers for GNU Radio, SDR++ and URH, and the SoapySDR module in Gqrx, were tested on Linux against a model of the board. They were not tried with the board yet. On Windows nothing has been run yet, only the library and its tests under wine.
 
 ## How it fits together
 
@@ -22,6 +23,7 @@ flowchart TB
   URH["URH device<br/>(Python)"] --> API
   SDRPP["SDR++ module<br/>(C++)"] --> API
   API["iqnet.h, plain C<br/>libiqnet.so.1 or iqnet.dll"] --> CORE
+  GQRX["Gqrx<br/>(gr-osmosdr)"] --> SOAPY
   SOAPY["SoapySDR module<br/>driver=tezuka"] --> CORE
   CORE["core: streams, sample conversion,<br/>control of the AD9361"] --> UV["libuv"]
   CORE --> IIO["libiio, libad9361"]
