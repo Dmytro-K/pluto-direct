@@ -406,6 +406,16 @@ class Rx(BoardTest):
         )
         self.assertIn("wire cs12", err)
         self.assertEqual(400000, os.path.getsize(self.board.path("x.cs16")))
+        # small numbers, which the codecs keep exactly
+        for wire, period in (("ad8-b32", 128), ("ad6-b32", 32)):
+            out, err = self.run_ok(
+                "rx", "-u", "0", "-r", "1M", "-w", wire, "-c", "AB", "-n", "50000", "-"
+            )
+            self.assertIn(f"wire {wire}", err)
+            v = np.frombuffer(out, "<i2").reshape(-1, 2, 2)
+            want = (np.arange(50000) % period) - period // 2
+            self.assertTrue(np.array_equal(np.stack((want, ~want), 1), v[:, 0]))
+            self.assertTrue(np.array_equal(v[:, 0], v[:, 1, ::-1]))
 
     def test_payload_and_port(self):
         out, _ = self.run_ok(
@@ -415,7 +425,11 @@ class Rx(BoardTest):
 
     def test_jumbo(self):
         """--jumbo asks the board for 8952 bytes per datagram, as many as the format allows."""
-        for wire, channels, payload in (("cs16", "A", 8952), ("cs12", "AB", 8928)):
+        for wire, channels, payload in (
+            ("cs16", "A", 8952),
+            ("cs12", "AB", 8928),
+            ("ad6-b32", "A", 8400),
+        ):
             path = self.board.path("jumbo.cs16")
             _, err = self.run_ok(
                 "rx",
@@ -432,8 +446,9 @@ class Rx(BoardTest):
                 "20000",
                 path,
             )
-            with open(path, "rb") as f:
-                self.check_saw(f.read(), "cs16", channels, 20000)
+            if wire != "ad6-b32":  # its numbers are others, see test_wire_formats
+                with open(path, "rb") as f:
+                    self.check_saw(f.read(), "cs16", channels, 20000)
             with open(self.board.log) as f:
                 start = [line for line in f if line.startswith("START")][-1]
             self.assertIn(f"payload={payload}", start)
@@ -733,6 +748,21 @@ class Tx(BoardTest):
             i, q = tone(n, cycles, 2047, 1.0)
             self.assertTrue(np.array_equal(i * 16, played[2 * ch : 4 * n : 4]), ch)
             self.assertTrue(np.array_equal(q * 16, played[2 * ch + 1 : 4 * n : 4]), ch)
+
+    def test_compressed_tone(self):
+        n = 70000
+        for wire, least in (("ad8-b32", 45), ("ad6-b32", 33)):
+            _, err = self.run_ok(
+                "tx", "-r", "1M", "--wave", "tone", "-c", "AB", "-w", wire, "-n", str(n)
+            )
+            self.assertIn(f"wire {wire}", err)
+            self.assertIn(f"{n} samples per channel from tone", err)
+            self.assertIn(f", {n} played", err)
+            played = self.board.played().reshape(-1, 2, 2)[:n].astype(np.float64)
+            for ch, cycles in enumerate((1 / 64, -1 / 64)):
+                want = np.stack(tone(n, cycles, 32767), 1).astype(np.float64)
+                noise = np.sum((played[:, ch] - want) ** 2)
+                self.assertGreater(10 * np.log10(np.sum(want**2) / noise), least, wire)
 
     def test_gain_safe_default(self):
         self.run_ok("set", "tx", "-g", "40")

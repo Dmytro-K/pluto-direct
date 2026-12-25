@@ -81,12 +81,30 @@ static std::string adjust(iqnet_device *const device, const int channel, const R
 
 static const char *wire_name(const uint32_t wire)
 {
-    return wire == IQNET_WIRE_CS16 ? "CS16" : wire == IQNET_WIRE_CS12 ? "CS12" : "CS8";
+    switch (wire)
+    {
+        case IQNET_WIRE_CS16:
+            return "CS16";
+        case IQNET_WIRE_CS12:
+            return "CS12";
+        case IQNET_WIRE_AD8:
+            return "AD8-B32";
+        case IQNET_WIRE_AD6:
+            return "AD6-B32";
+        default:
+            return "CS8";
+    }
 }
 
-static uint64_t wire_bytes(const uint32_t wire)
+static uint64_t lost_samples(const iqnet_rx_stats &stats)
 {
-    return wire == IQNET_WIRE_CS16 ? 4 : wire == IQNET_WIRE_CS12 ? 3 : 2;
+    // bytes of 16 samples
+    const uint64_t bytes = stats.wire == IQNET_WIRE_CS16   ? 64
+                           : stats.wire == IQNET_WIRE_CS12 ? 48
+                           : stats.wire == IQNET_WIRE_AD8  ? 33
+                           : stats.wire == IQNET_WIRE_AD6  ? 25
+                                                           : 32;
+    return stats.lost_bytes * 16 / bytes;
 }
 
 // ------------------------------------------------------------------ called by SDR++
@@ -341,7 +359,7 @@ void Receiver::read_samples(const uint64_t id, const StreamSettings &settings,
         if (now >= next_status && iqnet_rx_get_stats(opened, &stats) >= 0)
         {
             next_status = now + STATUS_INTERVAL;
-            const uint64_t lost = stats.lost_bytes / wire_bytes(stats.wire);
+            const uint64_t lost = lost_samples(stats);
             if (now - last_data < SILENCE)
                 set_status(id, "Receiving " + format + ", lost samples: " + std::to_string(lost));
             else
@@ -350,8 +368,8 @@ void Receiver::read_samples(const uint64_t id, const StreamSettings &settings,
         }
     }
     if (iqnet_rx_get_stats(opened, &stats) >= 0)
-        flog::info("pluto-direct: stopped, lost samples: {0} in {1} gaps",
-                   stats.lost_bytes / wire_bytes(stats.wire), stats.gaps);
+        flog::info("pluto-direct: stopped, lost samples: {0} in {1} gaps", lost_samples(stats),
+                   stats.gaps);
 }
 
 // ------------------------------------------------------------------ control thread

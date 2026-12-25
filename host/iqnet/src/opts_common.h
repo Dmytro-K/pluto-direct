@@ -25,7 +25,7 @@
     {{"channels", required_argument, NULL, 0}, "CH  A, B or AB", 0, "c:", NULL}
 #define OPTS_ARG_WIRE                                                                             \
     {{"wire", required_argument, NULL, 0},                                                        \
-     "FMT  samples in the network: auto (default), cs16, cs12, cs8",                              \
+     "FMT  samples in the network: auto (default), cs16, cs12, cs8, ad8-b32, ad6-b32",            \
      0,                                                                                           \
      "w:",                                                                                        \
      NULL}

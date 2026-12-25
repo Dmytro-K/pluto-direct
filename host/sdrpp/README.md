@@ -62,7 +62,7 @@ Choose "pluto-direct" in the menu "Source", enter the address of the board and p
 | Setting | Meaning |
 |---|---|
 | Samplerate | samples per second in SDR++ |
-| Network Format | samples in the network. Auto takes the best one that fits into the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 above |
+| Network Format | samples in the network. Auto takes the best one that fits into the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 up to 58 MSPS, AD6 above. AD8 and AD6 are [compressed](../../docs/usage.md#compressed-formats) |
 | Decimation | in the FPGA. Auto takes the smallest one that the AD9361 can do the rate with |
 | Channel | A or B |
 | Jumbo frames | 8952 bytes of I/Q per datagram instead of 1440. About 5 % more samples fit into the gigabit; the MTU has to be 9000 on this computer and on every switch on the way ([usage.md](../../docs/usage.md#jumbo-frames), on Windows [host.md](../../docs/host.md#jumbo-frames)) |
@@ -77,11 +77,11 @@ These settings are in `pluto_direct_source_config.json`, beside `config.json`; o
 |---|---|
 | `controlPort` | TCP port of the board, 30433 |
 | `rxPort` | UDP port on this computer, 30432 |
-| `payload` | I/Q bytes per datagram, 1440; 8952 with "Jumbo frames". Any multiple of 24 up to 8952 |
+| `payload` | I/Q bytes per datagram, 1440; 8952 with "Jumbo frames". Any multiple of 24 up to 8952; the compressed formats round it down |
 
 ## Lost samples
 
-The last line of the menu counts them: `Receiving CS12, lost samples: 0`. The log tells the total after a stop: `lost samples: 4320 in 1 gaps`. Nothing is filled in, so the signal jumps there. Lower the rate, choose CS12 or CS8, and on Linux raise the receive buffer: `sudo sysctl -w net.core.rmem_max=33554432`.
+The last line of the menu counts them: `Receiving CS12, lost samples: 0`. The log tells the total after a stop: `lost samples: 4320 in 1 gaps`. Nothing is filled in, so the signal jumps there. Lower the rate, choose CS12, CS8 or AD6, and on Linux raise the receive buffer: `sudo sysctl -w net.core.rmem_max=33554432`.
 
 ## Other ways to build
 

@@ -246,7 +246,7 @@ class ServerTest(unittest.TestCase):
     def test_rates(self):
         self.begin()
         for name, wire in (("0.25 MHz", "CS16"), ("20 MHz", "CS16"), ("35 MHz", "CS12"),
-                           ("50 MHz", "CS8")):
+                           ("50 MHz", "CS8"), ("58 MHz", "CS8")):
             self.client.choose(RATE, name)
             self.client.start()
             self.status(f"^Receiving {wire}, ")
@@ -342,12 +342,12 @@ class ServerTest(unittest.TestCase):
             self.exits()
 
     def test_highest_rate(self):
-        """The network can carry it, so there is no warning."""
+        """Only a codec gets it through the network, so there is no warning."""
         self.begin()
         self.client.choose(RATE, self.client.menu().entries[RATE][-1])
         self.client.start()
-        self.status("^Receiving CS8, ")
-        self.assertIn("CS8", self.server.log())
+        self.status("^Receiving AD6-B32, ")
+        self.assertIn("AD6-B32", self.server.log())
         self.assertNotIn("do not fit", self.server.log())
 
     def test_exit_while_receiving(self):

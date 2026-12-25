@@ -289,7 +289,7 @@ int opts_radio_parse(const char *name, const arg_t *args, int direction, radio_o
 
 int opts_wire_parse(const char *name, const arg_t *args, uint32_t *wire)
 {
-    static const char *const names[] = {"cs16", "cs12", "cs8", "auto"};
+    static const char *const names[] = {"cs16", "cs12", "cs8", "auto", "ad8-b32", "ad6-b32"};
     const char *v = opts_value(args, "wire");
 
     *wire = IQNET_WIRE_AUTO;
@@ -297,15 +297,15 @@ int opts_wire_parse(const char *name, const arg_t *args, uint32_t *wire)
     {
         return 0;
     }
-    for (uint32_t i = 0; i < 4; ++i)
+    for (uint32_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
     {
         if (0 == strcmp(v, names[i]))
         {
-            *wire = i; /* IQNET_WIRE_CS16 .. IQNET_WIRE_AUTO */
+            *wire = i; /* in the order of IQNET_WIRE_* */
             return 0;
         }
     }
-    return opts_error(name, "invalid --wire '%s': auto, cs16, cs12 or cs8", v);
+    return opts_error(name, "invalid --wire '%s': auto, cs16, cs12, cs8, ad8-b32 or ad6-b32", v);
 }
 
 int opts_format_parse(const char *name, const arg_t *args, const char *path,
@@ -379,6 +379,8 @@ const cpl_choice_t opts_wire_choices[] = {
     {"cs16", "4 bytes per sample, about 29 MSPS on one channel"},
     {"cs12", "3 bytes per sample, about 39 MSPS"},
     {"cs8", "2 bytes per sample, about 59 MSPS"},
+    {"ad8-b32", "compressed, 2.06 bytes, about 57 MSPS, less noise than cs8"},
+    {"ad6-b32", "compressed, 1.56 bytes, about 74 MSPS"},
     {NULL, NULL},
 };
 

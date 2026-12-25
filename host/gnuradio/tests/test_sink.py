@@ -51,6 +51,22 @@ def test_samples(board, wire, channels):
     assert snk.lost_datagrams() == 0 and bursts(board) == 1
 
 
+@pytest.mark.parametrize("wire, least", [("ad8-b32", 45), ("ad6-b32", 33)])
+def test_compressed(board, wire, least):
+    n = np.arange(70001)
+    signals = [0.9 * np.exp(2j * np.pi * f * n) for f in (0.02, -0.013)]
+    snk = gr_iqnet.sink(wire=wire, channels="AB", samp_rate=2e6, **board.args)
+    tb = gr.top_block()
+    for port, x in enumerate(signals):
+        tb.connect(vector(x.astype(np.complex64)), (snk, port))
+    tb.run()
+    got = played(board, 2)[:len(n)].astype(float)
+    for port, x in enumerate(signals):
+        error = got[:, port, 0] + 1j * got[:, port, 1] - x * 32767
+        assert -20 * np.log10(np.std(error) / (0.9 * 32767)) > least
+    assert f" {wire} " in board.starts()[0] + " "
+
+
 def test_no_false_alarm(board):
     """At a rate so low that the FIFO of the board lasts for 0.6 s, also on a busy computer."""
     snk = gr_iqnet.sink(samp_rate=100e3, **board.args)

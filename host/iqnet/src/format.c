@@ -70,14 +70,33 @@ const file_format_t *format_find_sigmf(const char *datatype)
     return NULL;
 }
 
+/* by IQNET_WIRE_* */
+static const struct
+{
+    const char *name;
+    uint32_t bytes_of_16; /* I/Q pairs of one channel */
+    uint32_t unit[2];     /* a datagram holds a multiple of it, with one and two channels */
+} wires[] = {
+    {"cs16", 64, {24, 24}}, {"cs12", 48, {24, 48}},      {"cs8", 32, {24, 24}},
+    {"auto", 64, {24, 24}}, {"ad8-b32", 33, {264, 264}}, {"ad6-b32", 25, {600, 600}},
+};
+
 const char *format_wire_name(uint32_t wire)
 {
-    return IQNET_WIRE_CS8 == wire ? "cs8" : IQNET_WIRE_CS12 == wire ? "cs12" : "cs16";
+    return wires[wire].name;
 }
 
-uint32_t format_wire_bytes(uint32_t wire)
+uint64_t format_wire_samples(uint32_t wire, uint32_t channels_n, uint64_t bytes)
 {
-    return IQNET_WIRE_CS8 == wire ? 2u : IQNET_WIRE_CS12 == wire ? 3u : 4u;
+    return bytes * 16u / (wires[wire].bytes_of_16 * channels_n);
+}
+
+uint32_t format_wire_payload(uint32_t wire, uint32_t channels_n, uint32_t wanted)
+{
+    const uint32_t unit = wires[wire].unit[channels_n - 1u];
+    const uint32_t payload = (0u != wanted ? wanted : 1440u) / unit * unit;
+
+    return 0u != payload ? payload : unit;
 }
 
 void format_flip_sign(uint8_t *data, size_t bytes)

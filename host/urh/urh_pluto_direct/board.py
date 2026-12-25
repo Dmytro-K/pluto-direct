@@ -6,7 +6,14 @@ import ctypes
 from . import iqnet
 from .iqnet import IqnetError
 
-_WIRE_BYTES = {iqnet.WIRE_CS16: 4, iqnet.WIRE_CS12: 3, iqnet.WIRE_CS8: 2}  # of one sample
+# bytes of 16 samples
+_WIRE_BYTES = {
+    iqnet.WIRE_CS16: 64,
+    iqnet.WIRE_CS12: 48,
+    iqnet.WIRE_CS8: 32,
+    iqnet.WIRE_AD8: 33,
+    iqnet.WIRE_AD6: 25,
+}
 _FULL_GAIN = 89  # iqnet counts the TX gain up from the largest attenuation, URH down from 0 dB
 
 
@@ -91,7 +98,7 @@ class Board:
         )
         self._running = True
         if self._dir == iqnet.TX:
-            self._sample_bytes = _WIRE_BYTES[self.tx_stats().wire]
+            self._wire_bytes = _WIRE_BYTES[self.tx_stats().wire]
 
     def _stop(self, now):
         if self._running:
@@ -142,4 +149,4 @@ class Board:
 
     def played(self):
         """Samples since the start that the board has played; the last datagram is padded."""
-        return self.tx_stats().consumed // self._sample_bytes
+        return self.tx_stats().consumed * 16 // self._wire_bytes

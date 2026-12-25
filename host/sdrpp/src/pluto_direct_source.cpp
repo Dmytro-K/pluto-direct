@@ -192,13 +192,16 @@ private:
 
     void define_options()
     {
-        for (const int khz : {250, 500, 1000, 2000, 2400, 4000, 5000, 8000, 10000, 15000, 20000,
-                              25000, 29000, 30000, 35000, 39000, 50000, 56000, 58000})
+        for (const int khz :
+             {250,   500,   1000,  2000,  2400,  4000,  5000,  8000,  10000, 15000,
+              20000, 25000, 29000, 30000, 35000, 39000, 50000, 56000, 58000, 61440})
             rates.define(khz * 1000, megahertz(khz), khz * 1e3);
         wires.define("auto", "Auto", IQNET_WIRE_AUTO);
         wires.define("cs16", "CS16 (12 bit)", IQNET_WIRE_CS16);
         wires.define("cs12", "CS12 (12 bit)", IQNET_WIRE_CS12);
         wires.define("cs8", "CS8 (8 bit)", IQNET_WIRE_CS8);
+        wires.define("ad8-b32", "AD8-B32 (compressed)", IQNET_WIRE_AD8);
+        wires.define("ad6-b32", "AD6-B32 (compressed)", IQNET_WIRE_AD6);
         decimations.define(0, "Auto", 0);
         for (const uint32_t factor : {1U, 2U, 4U, 8U})
             decimations.define(int(factor), std::to_string(factor), factor);

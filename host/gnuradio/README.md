@@ -80,7 +80,7 @@ Keep every block in a variable, as here: GNU Radio itself does not keep Python b
 
 - **Rate.** `samp_rate` is the rate on the computer. The AD9361 runs `decimation` or `interpolation` times faster, between 0.52 and 61.44 MSPS; *Automatic* takes the smallest factor that works. It chooses the factor while the flowgraph is stopped and keeps it while it runs. For a rate that changes at run time choose a fixed factor that covers the whole range: 4 does 250 kSPS to 15 MSPS. The AD9361 has one rate for both directions, so with a source and a sink `samp_rate * decimation` must equal `samp_rate * interpolation`. If not, the start logs an error. If only one of them changes it while both run, the tags of the source tell the new rate.
 - **Gain.** RX 0 to 71 dB. TX 0 to 89 dB, where 89 is full power and 0 the least. **Begin low**, and with a load or an attenuator.
-- **Network format.** *Automatic* takes the best of CS16, CS12 and CS8 that fits the gigabit at the start (CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 above; half of it with two channels), and keeps it until the stop.
+- **Network format.** *Automatic* takes the best one that fits the gigabit at the start (CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 up to 58 MSPS, AD6 above; half of it with two channels), and keeps it until the stop. AD8-B32 and AD6-B32 are [compressed](../../docs/usage.md#compressed-formats).
 - **Full scale.** Float 1.0, int8 127, int16 32767 (RX: 32752, the 12 bits of the AD9361 times 16).
 - **Bursts.** A tag `tx_eob` on the last sample ends a transmission. With *Length Tag Name* the sink takes tagged streams instead (`packet_len`) and drops samples outside of packets. The tags are read from the first input.
 - **Messages to `cmd`.** A pair such as `(freq . 100e6)`, which the frequency sink sends on a double click, or a dictionary with `freq`, `rate`, `bandwidth`, `gain`, `gain_mode` (source only: True, False, `off`, `slow`, `fast`, `hybrid`) and `chan` (0 = A, 1 = B; without it all channels in use).
@@ -97,7 +97,7 @@ Nothing is filled in: after a gap the stream goes on with the next sample that c
 
 All counters begin at 0 with every start. For the sink they are `underflows` (the board ran out of samples and sent zeros) and `lost_datagrams` (did not arrive, or too late), with the methods `underflows()` and `lost_datagrams()`; there are no tags.
 
-If samples are lost: lower the rate, choose CS12 or CS8, and on Linux raise the receive buffer: `sudo sysctl -w net.core.rmem_max=33554432`. Avoid slow blocks written in Python in the same flowgraph, as they share one interpreter lock.
+If samples are lost: lower the rate, choose CS12, CS8 or AD6-B32, and on Linux raise the receive buffer: `sudo sysctl -w net.core.rmem_max=33554432`. Avoid slow blocks written in Python in the same flowgraph, as they share one interpreter lock.
 
 ## Good to know
 

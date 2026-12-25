@@ -75,7 +75,7 @@ Nothing but you chooses full power. URH remembers one gain for all devices; 0 or
 urh-pluto-direct-cli -d Pluto-direct -di 192.168.1.20 -f 433.92e6 -s 2e6 -g 40 --parameters 0 100% -rx -r -rt 5 -file signal.cs16
 ```
 
-- **Network format.** The best of CS16, CS12 and CS8 that fits the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 above.
+- **Network format.** The best one that fits the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 up to 58 MSPS, and the compressed AD6 above.
 - **Fast recordings.** Switch *DC correction* off above about 40 MSPS: URH cannot do it fast enough.
 - **Sending** counts what the board has played. *Sending finished* means that the last sample has left the FIFO. After a pause it goes on a few milliseconds before the place where it stopped.
 - **Simulator.** The AD9361 has one sample rate for both directions. Set the same one for receiving and sending.

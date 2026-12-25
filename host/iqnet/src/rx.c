@@ -472,7 +472,8 @@ static int rx_run(const global_opts_t *global, const rx_opts_t *o, iqnet_device 
         char description[160];
 
         snprintf(description, sizeof(description), "iqnet rx, wire %s, %u bytes per datagram",
-                 format_wire_name(stats.wire), 0 != o->payload ? o->payload : 1440u);
+                 format_wire_name(stats.wire),
+                 format_wire_payload(stats.wire, w->channels_n, o->payload));
         meta.datatype = o->format->sigmf;
         meta.rate = state.known ? state.rate : 0.0;
         meta.freq = state.known ? state.freq : 0.0;

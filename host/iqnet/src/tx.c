@@ -281,7 +281,7 @@ typedef struct
 } tx_source_ctx_t;
 
 static void status_show(iqnet_device *device, status_t *status, double now, uint64_t samples,
-                        uint32_t frame_bytes)
+                        uint32_t channels_n)
 {
     iqnet_tx_stats stats = {0};
     char line[160];
@@ -289,12 +289,13 @@ static void status_show(iqnet_device *device, status_t *status, double now, uint
     stats.struct_size = sizeof(stats);
     iqnet_tx_get_stats(device, &stats);
     snprintf(line, sizeof(line), "played %" PRIu64 "  underflows %" PRIu64 "  lost %" PRIu64,
-             stats.consumed / frame_bytes, stats.underflows, stats.gaps + stats.drops);
+             format_wire_samples(stats.wire, channels_n, stats.consumed), stats.underflows,
+             stats.gaps + stats.drops);
     status_print(status, now, samples, line);
 }
 
 static tx_result_t tx_loop(iqnet_device *device, const tx_source_ctx_t *c, tx_guard_t *g,
-                           status_t *status, uint32_t frame_bytes)
+                           status_t *status)
 {
     tx_result_t res = {0};
 
@@ -318,7 +319,7 @@ static tx_result_t tx_loop(iqnet_device *device, const tx_source_ctx_t *c, tx_gu
         }
         if (status_due(status, now))
         {
-            status_show(device, status, now, res.samples, frame_bytes);
+            status_show(device, status, now, res.samples, c->channels_n);
         }
         if (NULL == c->gen)
         {
@@ -466,14 +467,14 @@ static int tone_cycles(const tx_opts_t *o, const radio_state_t *state, double cy
 }
 
 static void summary_print(const tx_opts_t *o, const tx_result_t *res, const iqnet_tx_stats *s,
-                          uint32_t frame_bytes, double seconds, uint64_t partial_bytes)
+                          uint32_t channels_n, double seconds, uint64_t partial_bytes)
 {
     const char *from = TX_SOURCE_TONE == o->source      ? "tone"
                        : TX_SOURCE_PATTERN == o->source ? "pattern"
                        : 0 == strcmp(o->path, "-")      ? "stdin"
                                                         : o->path;
 
-    uint64_t played = s->consumed / frame_bytes;
+    uint64_t played = format_wire_samples(s->wire, channels_n, s->consumed);
 
     /* the end of the burst is filled up to a whole datagram */
     played = played < res->samples ? played : res->samples;
@@ -631,7 +632,7 @@ static int tx_run(const global_opts_t *global, const tx_opts_t *o, iqnet_device 
         {
             guard.give_up = status.start + o->duration * 1.1 + 2.0;
         }
-        res = tx_loop(device, &c, &guard, &status, format_wire_bytes(stats.wire) * c.channels_n);
+        res = tx_loop(device, &c, &guard, &status);
         status_end(&status);
     }
     if (0 != burst_finish(device, &guard, res.failed || res.interrupted))
@@ -670,8 +671,8 @@ static int tx_run(const global_opts_t *global, const tx_opts_t *o, iqnet_device 
     free(planes[1]);
     if ((0 == o->quiet) && (0 != ran))
     {
-        summary_print(o, &res, &stats, format_wire_bytes(stats.wire) * c.channels_n,
-                      plat_now() - status.start, reader->partial_bytes);
+        summary_print(o, &res, &stats, c.channels_n, plat_now() - status.start,
+                      reader->partial_bytes);
     }
     if (0 != res.failed)
     {

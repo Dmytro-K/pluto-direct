@@ -21,7 +21,7 @@ OPEN_NO_RADIO, OPEN_RADIO_OPTIONAL, OPEN_RX_ANY_PORT = 1, 2, 4
 TX, RX = 0, 1
 AGC_OFF, AGC_SLOW, AGC_FAST, AGC_HYBRID = 0, 1, 2, 3
 FORMAT_CF32, FORMAT_CS16, FORMAT_CS8 = 0, 1, 3
-WIRE_CS16, WIRE_CS12, WIRE_CS8, WIRE_AUTO = 0, 1, 2, 3
+WIRE_CS16, WIRE_CS12, WIRE_CS8, WIRE_AUTO, WIRE_AD8, WIRE_AD6 = range(6)
 STREAM_CS16_FULL = 1
 TX_END_BURST = 1
 TX_STOP_NOW = 1
@@ -46,7 +46,7 @@ class Config(C.Structure):
 
 
 class Caps(C.Structure):
-    _fields_ = _fields("struct_size radio rx tx max_decim max_interp channels reserved")
+    _fields_ = _fields("struct_size radio rx tx max_decim max_interp channels adlns")
 
 
 class StreamConfig(C.Structure):

@@ -53,6 +53,7 @@ HOSTS = ["iqnettest1", "iqnettest2"]
 
 COMMANDS = ["completion", "help", "info", "rx", "scan", "set", "tx"]
 FORMATS = ["cf32", "cs12", "cs16", "cs8", "cu8"]
+WIRES = ["ad6-b32", "ad8-b32", "auto", "cs12", "cs16", "cs8"]
 FILES_TOP = ["-dash.cs8", "capture.cs16", "data", "my file.cf32", "odd"]
 
 
@@ -299,7 +300,8 @@ def bash_cases(cases, shell, dump):
 
     # options of a command, values with choices, '=' and attached short values
     check("iqnet rx --wi", "iqnet rx --wire ", ["--wire"])
-    check("iqnet rx --wire ", "iqnet rx --wire ", ["auto", "cs12", "cs16", "cs8"])
+    check("iqnet rx --wire ", "iqnet rx --wire ", WIRES)
+    check("iqnet rx --wire ad8", "iqnet rx --wire ad8-b32 ", ["ad8-b32"])
     check("iqnet rx --wire c", "iqnet rx --wire cs", ["cs12", "cs16", "cs8"])
     check("iqnet rx --wire=cs1", "iqnet rx --wire=cs1", ["cs12", "cs16"])
     check("iqnet rx --wire=cs8", "iqnet rx --wire=cs8 ", ["cs8"])
@@ -520,7 +522,7 @@ def zsh_cases(cases, shell):
     check(
         "iqnet rx --wire ",
         "iqnet rx --wire ",
-        ["auto", "cs12", "cs16", "cs8"],
+        WIRES,
         described={"cs8": "2 bytes per sample"},
     )
     # zsh lists only when TAB could not add anything

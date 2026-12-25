@@ -41,7 +41,7 @@ More can be added at the end of the device string, also to one from the list:
 
 | Addition | Effect |
 |---|---|
-| `tezuka_format=CS12` or `CS8` | fewer bits per sample, for rates above 29 MSPS |
+| `tezuka_format=CS12`, `CS8`, `AD8` or `AD6` | fewer bits per sample, for rates above 29 MSPS ([which one](../../docs/usage.md#speed)) |
 | `decimation=8` (or 2, 4) | filters in the FPGA; rates from 65105 to 7680000 with 8 |
 | `tezuka_udp_payload=8952` | jumbo frames, see [usage.md](../../docs/usage.md#jumbo-frames) |
 

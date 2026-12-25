@@ -19,8 +19,9 @@ parameters:
 - id: wire
   label: Network Format
   dtype: enum
-  options: [auto, cs16, cs12, cs8]
-  option_labels: [Automatic, CS16 (to 29 MSPS), CS12 (to 39 MSPS), CS8 (to 58 MSPS)]
+  options: [auto, cs16, cs12, cs8, ad8-b32, ad6-b32]
+  option_labels: [Automatic, CS16 (to 29 MSPS), CS12 (to 39 MSPS), CS8 (to 58 MSPS),
+    AD8-B32 (compressed), AD6-B32 (compressed)]
   hide: part
 - id: channels
   label: Channels

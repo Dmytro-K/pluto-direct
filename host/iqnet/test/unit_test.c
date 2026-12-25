@@ -131,6 +131,19 @@ static void formats_test(void)
     CHECK(format_find_sigmf("cf32_le") == format_find("cf32"));
     CHECK(format_find_sigmf("ci16_be") == NULL && format_find_sigmf("") == NULL);
 
+    CHECK(0 == strcmp(format_wire_name(IQNET_WIRE_CS8), "cs8") &&
+          0 == strcmp(format_wire_name(IQNET_WIRE_AD8), "ad8-b32") &&
+          0 == strcmp(format_wire_name(IQNET_WIRE_AD6), "ad6-b32"));
+    CHECK(360 == format_wire_samples(IQNET_WIRE_CS16, 1, 1440) &&
+          240 == format_wire_samples(IQNET_WIRE_CS12, 2, 1440) &&
+          640 == format_wire_samples(IQNET_WIRE_AD8, 1, 1320) &&
+          384 == format_wire_samples(IQNET_WIRE_AD6, 2, 1200));
+    CHECK(1440 == format_wire_payload(IQNET_WIRE_CS16, 1, 0) &&
+          8928 == format_wire_payload(IQNET_WIRE_CS12, 2, 8952) &&
+          1320 == format_wire_payload(IQNET_WIRE_AD8, 2, 0) &&
+          8400 == format_wire_payload(IQNET_WIRE_AD6, 1, 8952) &&
+          264 == format_wire_payload(IQNET_WIRE_AD8, 1, 24));
+
     /* two channels alternate, A first, one I/Q pair each */
     out = format_to_file(format_find("cs16"), planes, 2, 2, scratch);
     CHECK(out == scratch && 0 == memcmp(scratch, expected, sizeof(expected)));

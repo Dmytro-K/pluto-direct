@@ -69,7 +69,7 @@ def finish(tb):
     assert time.monotonic() - t < 2
 
 
-@pytest.mark.parametrize("wire", ["cs16", "cs12", "cs8"])
+@pytest.mark.parametrize("wire", ["cs16", "cs12", "cs8", "ad8-b32", "ad6-b32"])
 @pytest.mark.parametrize("type", ["fc32", "sc16", "sc8"])
 def test_samples(board, type, wire):
     """Every sample of the pattern, in both channels, at the right speed."""
@@ -82,7 +82,8 @@ def test_samples(board, type, wire):
     assert 0.25 < time.monotonic() - begin < 5
     finish(tb)
     a, b = rec.data(0), rec.data(1)
-    period, coarse = (256, 16) if wire == "cs8" else (4096, 1)
+    period, coarse = {"cs8": (256, 16), "ad8-b32": (128, 1), "ad6-b32": (32, 1)}.get(
+        wire, (4096, 1))
     n = np.arange(len(a))
     i = (n % period - period // 2) * coarse  # 12 bit
     want = np.stack([i, -coarse - i], 1)

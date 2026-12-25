@@ -160,7 +160,7 @@ extern const cpl_hint_t opts_no_hints[];
 /** The common radio options of a command table. @return 0 or OPTS_ERROR */
 int opts_radio_parse(const char *name, const arg_t *args, int direction, radio_opts_t *radio);
 
-/** Wire format: auto, cs16, cs12, cs8. @return 0 or OPTS_ERROR */
+/** Wire format: auto, cs16, cs12, cs8, ad8-b32, ad6-b32. @return 0 or OPTS_ERROR */
 int opts_wire_parse(const char *name, const arg_t *args, uint32_t *wire);
 
 /** --format, or what the extension of path says, or the default. @return 0 or OPTS_ERROR */

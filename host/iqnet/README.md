@@ -208,11 +208,11 @@ before the start) and:
 | --- | --- |
 | `-c, --channels CH` | `A` (default), `B` or `AB`; with two channels the samples of A and B alternate in the file |
 | `-F, --format FMT` | file format, see below; default from the extension of FILE, else `cs16` |
-| `-w, --wire FMT` | samples in the network: `auto` (default: the best that fits 1 Gbit/s), `cs16`, `cs12`, `cs8` |
+| `-w, --wire FMT` | samples in the network: `auto` (default: the best that fits 1 Gbit/s), `cs16`, `cs12`, `cs8`, or compressed `ad8-b32`, `ad6-b32` ([usage.md](../../docs/usage.md#compressed-formats)) |
 | `-d, --duration TIME` | stop after this long (counted in samples, so exact). If the data stop, a warning comes after 3 s, and at 1.1 × TIME + 2 s it ends with exit status 1 |
 | `-n, --samples N` | stop after N samples per channel |
-| `-p, --payload BYTES` | I/Q bytes per datagram, multiple of 24, at most 8952 (jumbo frames); default 1440 |
-| `--jumbo` | jumbo frames: the same as `-p 8952`, rounded down to 8928 for two channels in CS12. The MTU of 9000 has to be set on the computer and on every switch on the way ([usage.md](../../docs/usage.md#jumbo-frames)) |
+| `-p, --payload BYTES` | I/Q bytes per datagram, multiple of 24, at most 8952 (jumbo frames); default 1440. Rounded down to what the format needs: 264 for `ad8-b32`, 600 for `ad6-b32` |
+| `--jumbo` | jumbo frames: the same as `-p 8952`, rounded down to 8928 for two channels in CS12, 8712 in AD8 and 8400 in AD6. The MTU of 9000 has to be set on the computer and on every switch on the way ([usage.md](../../docs/usage.md#jumbo-frames)) |
 | `-u, --port PORT` | local UDP port of the data, default 30432; 0 takes a free one |
 | `--sigmf` | write SigMF metadata: `x.sigmf-data` gets `x.sigmf-meta`, any other name `NAME.sigmf-meta`, which names the data file in `core:dataset` |
 | `--fill-gaps` | write zeros for lost samples, so the time in the file stays right |
@@ -229,7 +229,8 @@ gaps, and gives exit status 3.
 iqnet rx -f 433.92M -r 2.5M -g 30 -d 10 capture.cs16
 iqnet rx -f 100M -r 2.4M -F cf32 - | python3 my_receiver.py    # to a pipe
 iqnet rx -f 2.4G -r 20M -c AB -F cf32 --sigmf -n 100M both.sigmf-data
-iqnet rx -r 58M -w cs8 -F cs8 -d 60 /dev/shm/fast.cs8          # the highest rate on one channel
+iqnet rx -r 58M -w cs8 -F cs8 -d 60 /dev/shm/fast.cs8          # one channel, the highest rate of cs8
+iqnet rx -r 61.44M -w ad6-b32 -d 5 /dev/shm/full.cs16          # compressed, the whole band
 # TX looped back to RX by a cable while "iqnet tx -r 2M --wave pattern" plays:
 iqnet rx -r 2M -F cs16 -n 1M loopback.cs16 && \
     python3 tezuka_fw/app/iqnet_rx/iqcmp.py check loopback.cs16 --mode cs16

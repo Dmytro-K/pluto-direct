@@ -24,7 +24,7 @@ from . import iqnet
 TYPES = {"fc32": (np.complex64, iqnet.FORMAT_CF32), "sc16": ((np.int16, 2), iqnet.FORMAT_CS16),
          "sc8": ((np.int8, 2), iqnet.FORMAT_CS8)}
 WIRES = {"auto": iqnet.WIRE_AUTO, "cs16": iqnet.WIRE_CS16, "cs12": iqnet.WIRE_CS12,
-         "cs8": iqnet.WIRE_CS8}
+         "cs8": iqnet.WIRE_CS8, "ad8-b32": iqnet.WIRE_AD8, "ad6-b32": iqnet.WIRE_AD6}
 CHANNELS = {"A": (0,), "B": (1,), "AB": (0, 1)}  # channels of the board, in the order of the ports
 AGC_MODES = {"off": iqnet.AGC_OFF, "slow": iqnet.AGC_SLOW, "fast": iqnet.AGC_FAST,
              "hybrid": iqnet.AGC_HYBRID}
@@ -258,7 +258,7 @@ class source(_Block, gr.sync_block):
 
     host: address or name of the board
     type: fc32, sc16 or sc8; full scale is 1.0, 32752 (2047 * 16) and 127
-    wire: samples in the network: auto, cs16, cs12 or cs8
+    wire: samples in the network: auto, cs16, cs12, cs8, ad8-b32 or ad6-b32
     channels: A, B or AB (two outputs)
     samp_rate: samples per second on the computer
     decimation: in the FPGA: 1, 2, 4, 8; 0 = the smallest one that can do samp_rate,

@@ -66,6 +66,7 @@ int cmd_info(const global_opts_t *global, int argc, char **argv)
            caps.tx ? "yes" : "no", caps.channels, 1 == caps.channels ? "" : "s");
     printf("FPGA        decimation up to %u, interpolation up to %u\n", caps.max_decim,
            caps.max_interp);
+    printf("compression %s\n", caps.adlns ? "ad8-b32, ad6-b32" : "none");
     printf("radio       %s\n", caps.radio ? "controlled through libiio"
                                           : "no control: settings can be neither read nor set");
     printf("library     API version %u\n", iqnet_api_version());
