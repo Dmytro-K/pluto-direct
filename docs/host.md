@@ -115,7 +115,7 @@ sudo sysctl -w net.core.rmem_max=33554432
 
 ## Good to know
 
-- **Speed.** Unless you choose a format, the layers take the best one that fits the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS and CS8 up to 58 MSPS, half of it with two channels. [More](usage.md#speed).
+- **Speed.** Unless you choose a format, the layers take the best one that fits the gigabit: CS16 up to 29 MSPS, CS12 up to 39 MSPS, CS8 up to 58 MSPS and above that the compressed AD6, half of it with two channels. [More](usage.md#speed).
 - **One rate.** The AD9361 has one sample rate for both directions. A program that changes it for one changes it for the other, even if that is another program.
 - **One stream.** The board serves one RX and one TX stream at a time. The second program gets the error `busy`.
 - **Gain.** RX is 0 to 71 dB everywhere. TX in GNU Radio and SoapySDR is 0 to 89 dB, and 89 is full power. URH counts from -89 to 0 dB, and 0 is full power.

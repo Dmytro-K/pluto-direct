@@ -80,7 +80,7 @@ An MTU of 9000 fits about 5 % more samples into the gigabit, and takes CS8 up to
 sudo nmcli con mod <profile> 802-3-ethernet.mtu 9000 && sudo nmcli con up <profile>
 ```
 
-The datagram size is set separately: `--jumbo` in `iqnet`, `tezuka_udp_payload=8952` in SoapySDR, or `-l 8952` in `iqnet_rx` and `iqnet_tx` (8928 for two channels in CS12). On Windows the MTU is a setting of the network adapter: [host.md](host.md#jumbo-frames).
+The datagram size is set separately: `--jumbo` in `iqnet`, `tezuka_udp_payload=8952` in SoapySDR, or `-l 8952` in `iqnet_rx` and `iqnet_tx` (8928 for two channels in CS12; `iqnet` and SoapySDR round it down to what the format allows, the test tools do not know AD8 and AD6). On Windows the MTU is a setting of the network adapter: [host.md](host.md#jumbo-frames).
 
 ## Speed
 
@@ -91,8 +91,33 @@ Gigabit Ethernet sets the limit. Calculated from the frame sizes, MSPS per chann
 | CS16 | 29.5 | 30.9 | 14.7 | 15.4 |
 | CS12 | 39.4 | 41.2 | 19.7 | 20.6 |
 | CS8 | 59.1 | 61.9 | 29.5 | 30.9 |
+| AD8 | 57.1 | 60.0 | 28.5 | 30.0 |
+| AD6 | 61.44 | 61.44 | 37.4 | 39.6 |
+
+AD6 has room for 74.9 MSPS on one channel, but the AD9361 ends at 61.44.
 
 Each direction has its own gigabit, so RX and TX do not share it. [results.md](results.md) says what of this has been measured.
+
+## Compressed formats
+
+AD8 and AD6 are the codecs ADLNS8-B32 and ADLNS6-B32: they send how much a sample differs from the one before, in steps that grow with the size of the difference, and choose the scale anew every 32 samples. The FPGA encodes and decodes them. They need the firmware with bitstream 1.2 or newer (`iqnet info` shows `compression ad8-b32, ad6-b32`).
+
+| Format | Bytes per sample | Take it for |
+|---|---|---|
+| AD8 | 2.06 | weak signals, or signals with large and small levels, at rates where CS12 does not fit. Compared with CS8 it has 9 dB less noise at full level, and much more on a weak signal, because its steps follow the level |
+| AD6 | 1.56 | one channel at 61.44 MSPS without jumbo frames, two channels up to 37 MSPS. At full level it has about 3 dB more noise than CS8, and less on a weak signal |
+
+Both are lossy: the noise is about 43 dB below the signal in AD8 and 31 dB in AD6 when it fills the band, and lower for a signal that is narrow and in the middle of the band ([numbers](results.md#noise-of-the-compressed-formats)). A strong signal therefore hides a weak one 45 dB below it more than CS12 does.
+
+```bash
+iqnet rx -f 100M -r 50M -w ad8-b32 -d 5 capture.cs16
+```
+
+```bash
+SoapySDRUtil --args="driver=tezuka,hostname=$IP,tezuka_transport=udp,tezuka_udp_path=pl,tezuka_format=AD6" --rate=61.44e6 --direction=RX
+```
+
+The automatic format takes AD6 only where nothing else fits: above 58 MSPS on one channel or 29 MSPS on two. AD8 has to be chosen.
 
 ## How transmission works
 
@@ -123,6 +148,8 @@ flowchart LR
 | CS16 | 2047, aligned to the low end | 32767, aligned to the high end |
 | CS12 | 2047 | 2047 |
 | CS8 | 127 | 127 |
+
+This is the scale of the samples in your program. The network format, AD8 and AD6 included, does not change it.
 
 ## Checks without SoapySDR
 

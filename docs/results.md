@@ -50,22 +50,38 @@ iio_attr -u ip:$IP -o -c ad9361-phy voltage0 rf_bandwidth 56000000
 
 CS8 at 61 MSPS with jumbo frames works for sending and receiving, and the SoapySDR module works with the board, but the counters of those runs were not recorded.
 
+## Noise of the compressed formats
+
+Not measured on the board: calculated with the codec of `iqnet`, whose output the encoder in the FPGA repeats bit for bit in simulation. Signal to noise in dB, of 12-bit I/Q samples as they come from the AD9361:
+
+| Signal | CS8 | AD8 | AD6 |
+|---|---|---|---|
+| noise in 90 % of the band | 34.7 | 43.5 | 31.4 |
+| noise in 20 % of the band, in the middle | 34.7 | 52.9 | 41.4 |
+| noise in 20 % of the band, near the edge (0.35 of the rate) | 34.7 | 43.8 | 31.7 |
+| tone at 0.02 of the rate | 45.8 | 60.6 | 49.4 |
+| tone at 0.25 of the rate | 45.8 | 46.3 | 34.9 |
+| 6 FM stations | 41.0 | 44.1 | 31.8 |
+| weak noise, 30 of 2047 rms | 10.3 | 64.8 | 29.9 |
+| very weak noise, 10 of 2047 rms | 0.8 | no error | 44.6 |
+
 ## FPGA resources
 
 Vivado 2026.1, the whole design (from `build/reports`):
 
 | Resource | Used | Available in the XC7Z020 |
 |---|---|---|
-| LUT | 19797 (37 %) | 53200 |
-| BRAM36 | 89 (64 %) | 140 |
+| LUT | 23831 (45 %) | 53200 |
+| BRAM36 | 91 (65 %) | 140 |
 | DSP | 116 (53 %) | 220 |
 
-Most of the BRAM, 64 blocks, is the transmit FIFO. The smallest timing margin (WNS) is 0.100 ns, at the RGMII input. The build log has no critical warnings.
+Most of the BRAM, 64 blocks, is the transmit FIFO. The smallest timing margin (WNS) is 0.100 ns, at the RGMII input. The build log has no critical warnings. The encoder of AD8 and AD6 takes 2743 LUT, the decoder 962 LUT and 2 BRAM36, no DSP.
 
 A simulation of the whole core with two CS16 channels in both directions at once gave 115.4 MB/s received and 117.7 MB/s sent, without loss and next to Linux traffic.
 
 ## Not tested on the board yet
 
 - Decimation and interpolation x2 and x4 (tested in simulation).
+- The compressed formats AD8 and AD6 (tested in simulation: the FPGA against a C++ model bit for bit, one channel at 61.44 MSPS without loss).
 - Two channels without loss faster than 10 MSPS.
 - The current `adf4001_init`, and the external 10 MHz reference with it (tested in simulation).

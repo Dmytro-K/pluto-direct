@@ -4,16 +4,18 @@ The one description of what the HDL, the driver, the daemon and the programs on 
 agreed on. If you change something here, change it in all of them at once.
 
 **Goal.** The PlutoSky R2 works as a transceiver and nothing else: I/Q goes straight between
-Ethernet and the radio through the PL, in both directions, on two channels, as CS16, CS12 or CS8,
-with decimation and interpolation in the PL. The CPU is in control but never sees a sample. The
-HDL of this project is SystemVerilog; the ADI code (submodule `hdl/adi-hdl`) is not changed.
+Ethernet and the radio through the PL, in both directions, on two channels, as CS16, CS12, CS8 or
+compressed (AD8, AD6), with decimation and interpolation in the PL. The CPU is in control but never
+sees a sample. The HDL of this project is SystemVerilog; the ADI code (submodule `hdl/adi-hdl`) is
+not changed.
 
 ## 1. Data path
 
 ```
 RX: axi_ad9361 -> util_wfifo -> [pd_rx_frontend: decimation x1/2/4/8 -> packing] -> util_cpack2
       -> [pd_rx_stream] --gate--> axi_dmac (IIO, while the streamer is off)
-                \-> pd_gmii_arb -> gmii_to_rgmii -> PHY
+      |         \-> pd_gmii_arb -> gmii_to_rgmii -> PHY
+      \-> [pd_adlns_enc] -> pd_rx_stream, instead of util_cpack2 (AD8 and AD6)
 TX: PHY -> gmii_to_rgmii -> [pd_gmii_rx_tap] -> GEM (everything but the frames of our stream)
                 \-> [pd_tx_ingress] -> FIFO 256 KiB -> [pd_tx_frontend: unpacking -> interpolation]
       -> util_rfifo -> axi_ad9361        (axi_dmac -> util_upack2 -> util_rfifo while TX is off)
@@ -47,7 +49,7 @@ or 0,1, 8,9, ... (2 channels).
   left by 4 in the PL), of CS8 ±127 (shifted left by 8). TX has **no** sync bursts: `offset` gives
   the alignment.
 - `payload_len` is a multiple of 24, for two-channel CS12 a multiple of 48. Limits: 24 to 8952
-  (two-channel CS12: 8928).
+  (two-channel CS12: 8928). AD8 and AD6 have their own groups, see below.
 
 ### CS12 on the computer
 
@@ -74,6 +76,74 @@ A sync burst takes the place of one data burst (8 samples of 262144) and holds:
 The receiver finds the burst boundary from it. The sync burst itself has to be thrown away, and a
 counter that jumps by more than 1 means lost data. In a two-channel stream the bytes of the sync
 bursts of both channels alternate in groups of 4, as the data does.
+
+### AD8 and AD6 (ADLNS)
+
+ADLNS8-B32 and ADLNS6-B32 are the block codecs of the lodec project: the difference from a predicted
+sample as a sign and a logarithmic level, with one scale for 32 samples. No multiplier is needed. The
+mode names are `ad8-b32` and `ad6-b32`.
+
+I and Q of a channel are coded on their own; each is a *rail*. The stream is made of blocks, 32
+samples of one rail each:
+
+| Bytes | AD8 | AD6 |
+|---|---|---|
+| 0 | scale byte | scale byte |
+| 1... | 32 codes of 8 bits | 32 codes of 6 bits, the first one in the lowest bits of byte 1 |
+| block | 33 bytes | 25 bytes |
+
+The blocks of the rails alternate: `I Q` with one channel, `IA QA IB QB` with two.
+
+| Bits of the scale byte | Meaning |
+|---|---|
+| `[3:0]` | scale, 0 to 12; 13 to 15 count as 12 |
+| `[5:4]` | 0 |
+| `[6]` | restart: the predictor starts from 0 with this block |
+| `[7]` | plain: the block is coded without prediction |
+
+The two flags are an addition of this project. With both at 0 a block is exactly what lodec writes; a
+decoder of lodec that does not know the flags cannot read our streams.
+
+**Payload.** A datagram holds whole groups, and the first block of every rail in it has the restart
+flag. So every datagram decodes on its own, and a lost one costs only its own samples.
+
+| | AD8 | AD6 |
+|---|---|---|
+| group | 264 bytes | 600 bytes |
+| samples per channel in a group, 1 / 2 channels | 128 / 64 | 384 / 192 |
+| default payload | 1320 | 1200 |
+| largest payload | 8712 | 8400 |
+
+**Decoder.** The top bit of a code is the sign (1 = minus), the rest is the number `n` of a level.
+The levels are 128 for AD8 and 32 for AD6, in `pd_adlns_pkg.sv` and `SoapyPlutoPAPR/iqnet/adlns.cpp`:
+
+```
+error = round(level[n] * 2^scale)
+p     = plain ? 0 : y - ((y + 8) >> 4)      // y: the previous output of the rail, 0 after a restart
+y     = saturate16(p + error)  or  saturate16(p - error)
+```
+
+`y` goes on through plain blocks, so a block with prediction may follow one without.
+
+**Encoder.** For every block:
+
+1. `P` is the largest `|x|` of the block, `D` the largest `|x - predict(x before it)|`, over the
+   input samples (`predict(y) = y - ((y + 8) >> 4)`, 0 before the first sample after a restart). The
+   block is plain if `P <= D`. A block of a signal near the edge of the band is therefore plain:
+   there a prediction would only make the error larger.
+2. The scale is the smallest one whose top level reaches the smaller of the two.
+3. Each code is the level closest to `x - p`, with `p` from the decoded samples, as in the decoder.
+
+The encoder in the PL and the one in `iqnet` make the same bytes; `hdl/tb/tb_adlns.sv` compares the
+PL with a C++ model.
+
+**Scale of the samples.** RX codes the 12-bit samples, ±2047; the host sees them as from CS12. TX
+decodes to 16 bits, ±32767, as CS16.
+
+**TX.** All datagrams of a stream are equally long, the last one (EOB) too: the host fills it with
+zeros. A gap becomes zero bytes, as for the other formats. They decode as blocks of scale 0 without
+flags: the output falls towards zero within some 100 samples and then stays within ±8 of 32767. The
+time scale is kept, and the next datagram begins with a restart.
 
 ### RX frame (board to host)
 
@@ -112,7 +182,8 @@ fields little-endian.
   a loss in the network, and a jump of `offset` alone is a loss on the board.
 - There are at least 12 idle cycles between frames. Frames of Linux have priority and are never
   dropped.
-- `payload_len` is 1440 by default. Anything above it makes jumbo frames and needs an MTU of 9000.
+- `payload_len` is 1440 by default (AD8 1320, AD6 1200). Anything above 1440 makes jumbo frames and
+  needs an MTU of 9000.
 
 ## 3. UDP from host to board (TX data)
 
@@ -142,7 +213,7 @@ Reception (E is the expected offset, 0 at the start; O and L are the offset and 
 - Wrong FCS, `rx_er`, magic or length (not a multiple of 24, 0, above 8952, or not the one of the
   IP and UDP headers), or an offset that is not a multiple of 8: `bad`++. The PL does not check that
   the offset is a multiple of 24 (48), or the length a multiple of 48 for two-channel CS12: keeping
-  the CS12 burst phase is up to the host.
+  the CS12 burst phase is up to the host. The same goes for the groups of AD8 and AD6.
 - Offsets do not wrap: after 2^48 bytes (about 26 days at full 1G) the stream has to be restarted.
 
 Player: `IDLE` -> (at least `start_level` bytes to play, counting completely received datagrams and
@@ -189,7 +260,7 @@ Status datagrams may get lost or arrive out of order: check `seq`.
 | Offset | Name | Access | Bits |
 |---|---|---|---|
 | `0x000` | `ID` | R | `0x4C505149` (`'I' 'Q' 'P' 'L'` in memory) |
-| `0x004` | `VERSION` | R | `[31:16]` major, `[15:0]` minor: `0x00010001` |
+| `0x004` | `VERSION` | R | `[31:16]` major, `[15:0]` minor: `0x00010002` |
 | `0x008` | `CTRL` | RW | `[0]` `enable`; `[1]` `link_up` (written by the driver); `[2]` `snapshot` (clears itself); `[3]` `clear` (clears itself) |
 | `0x00C` | `STATUS` | R | `[0]` `armed`; `[1]` `streaming` (allowed and running); `[2]` `speed_1g`; `[3]` `snapshot_done` |
 | `0x010` | `DST_MAC_LO` | RW | MAC bytes 2-5 (`[31:24]` = byte 2) |
@@ -207,8 +278,9 @@ Status datagrams may get lost or arrive out of order: check `seq`.
 | `0x060`/`0x064` | `LINUX_DROPS_LO/HI` | R | snapshot |
 | `0x068` | `FIFO_HWM` | R | snapshot, words of 8 bytes |
 | `0x06C` | `FIFO_DEPTH` | R | depth of the data FIFO in words (build parameter) |
-| `0x070` | `CAPS` | R | `[0]` TX, `[1]` RX decimation, `[2]` TX interpolation, `[3]` two channels, `[11:8]` largest log2 factor (3) |
+| `0x070` | `CAPS` | R | `[0]` TX, `[1]` RX decimation, `[2]` TX interpolation, `[3]` two channels, `[4]` AD8 and AD6 in both directions, `[11:8]` largest log2 factor (3) |
 | `0x074` | `RX_DECIM` | RW | `[1:0]` log2 of the factor; written only while `CTRL.enable = 0`; always in effect, for IIO too |
+| `0x078` | `RX_CODEC` | RW | `[2:0]` 0: the words of `util_cpack2` (CS16, CS12, CS8), 3 AD8, 4 AD6; `[5:4]` channel mask; written only while `CTRL.enable = 0`; no effect on IIO |
 | `0x100` | `TX_CTRL` | RW | `[0]` enable, `[1]` link_up, `[2]` snapshot (clears itself) |
 | `0x104` | `TX_STATUS` | R | `[0]` armed, `[1]` running, `[2]` speed_1g, `[3]` snapshot_done |
 | `0x108`/`0x10C` | `TX_HOST_MAC_LO/HI` | RW | as `DST_MAC_*` |
@@ -216,7 +288,7 @@ Status datagrams may get lost or arrive out of order: check `seq`.
 | `0x118` | `TX_HOST_IP` | RW | |
 | `0x11C` | `TX_LOCAL_IP` | RW | |
 | `0x120` | `TX_PORTS` | RW | `[31:16]` port of the board, `[15:0]` port of the host |
-| `0x124` | `TX_FORMAT` | RW | `[1:0]` 0 CS16, 1 CS12, 2 CS8; `[4]` two channels; `[5]` which channel, if there is one |
+| `0x124` | `TX_FORMAT` | RW | `[2:0]` 0 CS16, 1 CS12, 2 CS8, 3 AD8, 4 AD6; `[4]` two channels; `[5]` which channel, if there is one |
 | `0x128` | `TX_INTERP` | RW | `[1:0]` log2 |
 | `0x12C` | `TX_START_LEVEL` | RW | bytes |
 | `0x130` | `TX_STATUS_PERIOD` | RW | `gtx` cycles (25000 by default) |
@@ -251,11 +323,12 @@ Status datagrams may get lost or arrive out of order: check `seq`.
 
 ## 6. HDL modules (`hdl/rtl`)
 
-Common: `pd_pkg`, `pd_sync`, `pd_pulse_sync`, `pd_bus_cdc`, `pd_afifo`. The ports below are exact;
+Common: `pd_pkg`, `pd_adlns_pkg` (levels of the codec), `pd_sync`, `pd_pulse_sync`, `pd_bus_cdc`,
+`pd_afifo`. The ports below are exact;
 the composite types come from `pd_pkg`. Internal modules whose ports are not described here:
 `pd_hb_fir` (folded FIR of the half-band filter with its coefficients), `pd_hb_decim`,
 `pd_hb_interp`, `pd_iq_pack`, `pd_chunker`, `pd_csum`, `pd_crc32`, `pd_framer`, `pd_gmii_rx_tap`,
-`pd_tx_player`, `pd_tx_unpack`, `pd_axil_slave`.
+`pd_tx_player`, `pd_tx_unpack`, `pd_axil_slave`, `pd_adlns_rail_enc`.
 
 ```systemverilog
 // smp: reception. With decim_log2 = 0 the samples pass with their values unchanged.
@@ -267,7 +340,9 @@ module pd_rx_frontend (
     input  logic [3:0][15:0] in_data,          // [0] = I0
     output logic [3:0]       pack_enable,      // to util_cpack2
     output logic             pack_valid,
-    output logic [3:0][15:0] pack_data);
+    output logic [3:0][15:0] pack_data,
+    output logic             smp_valid,        // the samples before packing, to pd_adlns_enc
+    output logic [3:0][15:0] smp_data);
 // The mode of a channel follows from its {Q, I} enables: 11 CS16, 01 (I only) CS8, 10 (Q only) CS12.
 
 // Chains of half-band filters; 4 independent rails with a common valid. x1 is transparent.
@@ -302,6 +377,7 @@ module pd_rx_stream #(parameter int FIFO_DEPTH = 4096, DESC_DEPTH = 16) (
     input  logic        s_valid,                // words from util_cpack2
     input  logic [63:0] s_data,
     output logic        smp_gate,               // 1: the words belong to the streamer, DMA closed
+    output logic        chunk_run,              // smp: the first word after its rise begins a datagram
     input  logic        gtx_clk, gtx_rst,
     output logic        pending, allowed,
     input  logic        go,
@@ -309,6 +385,30 @@ module pd_rx_stream #(parameter int FIFO_DEPTH = 4096, DESC_DEPTH = 16) (
     output logic        tx_en,
     output logic        arb_clear,              // gtx
     input  logic [63:0] arb_linux_frames, arb_linux_drops);
+
+// smp: samples to AD8 or AD6. The configuration is static while run = 1. One sample per cycle.
+module pd_adlns_enc (
+    input  logic             clk,
+    input  logic             run,               // chunk_run of pd_rx_stream; 0 is a reset
+    input  logic             six,               // AD6
+    input  logic [1:0]       channels,          // mask
+    input  logic [10:0]      payload_words,     // of 8 bytes; whole groups
+    input  logic             in_valid,
+    input  logic [3:0][15:0] in_data,           // 12 bits signed
+    output logic             out_valid,
+    output logic [63:0]      out_data);
+
+// smp: the counterpart, in pd_tx_frontend beside pd_tx_unpack. rst also aligns it to a block.
+module pd_adlns_dec (
+    input  logic             clk, rst,
+    input  logic             six, two_ch, ch_sel,
+    input  logic             in_valid,
+    output logic             in_ready,
+    input  logic [63:0]      in_data,
+    output logic             out_valid,
+    input  logic             out_ready,
+    output logic [3:0][15:0] out_data,          // {QB, IB, QA, IA}
+    output logic             busy);
 
 // gtx: arbiter. Priority: Linux > TX status > RX data. Linux is never lost.
 module pd_gmii_arb #(parameter int LINUX_DEPTH = 16384) (
@@ -411,13 +511,17 @@ testbench checks itself (`$fatal` on an error, `PASS` at the end, a timeout).
 ## 7. Kernel: `/dev/iqnet`
 
 `IQNET_IOC_PL_START` starts reception through the FPGA: address and port of the host, `payload_len`
-and `decim` (0 and 1: no decimation, 2, 4, 8). `iqnet_uapi.h` describes all ioctls in full.
+`decim` (0 and 1: no decimation, 2, 4, 8), and for AD8 and AD6 `codec` (`IQNET_FMT_AD8` or
+`IQNET_FMT_AD6`) with `channels` (mask). `codec` 0 sends the words that the scan elements of the IIO
+buffer choose. `iqnet_uapi.h` describes all ioctls in full.
 Transmission and the capabilities of the bitstream:
 
 ```c
 #define IQNET_FMT_CS16 0
 #define IQNET_FMT_CS12 1
 #define IQNET_FMT_CS8  2
+#define IQNET_FMT_AD8  3
+#define IQNET_FMT_AD6  4
 struct iqnet_pl_tx_start {
 	__s32 buffer_fd;        /* /dev/iio:deviceN of cf-ad9361-dds-core-lpc */
 	__u32 host_addr;        /* IPv4 of the host, network byte order */
@@ -439,7 +543,7 @@ struct iqnet_pl_tx_stats {
 #define IQNET_IOC_PL_TX_STOP  _IO(IQNET_IOC_MAGIC, 7)
 #define IQNET_IOC_PL_TX_STATS _IOR(IQNET_IOC_MAGIC, 8, struct iqnet_pl_tx_stats)
 struct iqnet_pl_caps {      /* without a streamer: present = 0, the maxima and channels = 1 */
-	__u32 present, version, tx, max_decim, max_interp, channels, tx_fifo_bytes, reserved;
+	__u32 present, version, tx, max_decim, max_interp, channels, tx_fifo_bytes, adlns;
 };
 #define IQNET_IOC_PL_CAPS     _IOR(IQNET_IOC_MAGIC, 9, struct iqnet_pl_caps)
 ```
@@ -447,7 +551,7 @@ struct iqnet_pl_caps {      /* without a streamer: present = 0, the maxima and c
 - `status_period_us` is 0 or 10 to 1000000, otherwise `-EINVAL`; so is a `start_level` above the size
   of the FIFO. `-EOPNOTSUPP` if `CAPS` lacks what is asked for.
 - RX and TX sessions are independent (one of each). Closing an fd of `/dev/iqnet` stops only what was
-  started from it. After STOP, `RX_DECIM` returns to 0.
+  started from it. After STOP, `RX_DECIM` and `RX_CODEC` return to 0.
 - The IIO TX buffer has to be enabled (after TX_START), because that makes the driver switch
   `axi_ad9361` to DATA_SEL_DMA. All scan elements are enabled whatever the channel mask is: a channel
   without one would play the DDS, while the PL feeds it zeros.
@@ -462,23 +566,26 @@ struct iqnet_pl_caps {      /* without a streamer: present = 0, the maxima and c
 ASCII lines, each ending in `\n`. `iqnet_proto.h` has the full description.
 
 ```
-START <udp_port> <cs12|cs8|cs16> [path=kernel|pl] [payload=<bytes>] [channels=1|2|3]
+START <udp_port> <cs12|cs8|cs16|ad8-b32|ad6-b32> [path=kernel|pl] [payload=<bytes>] [channels=1|2|3]
       [decim=1|2|4|8] [blocks=<n>] [block_size=<bytes>] [gso=<segs>]
    -> OK <payload_len> <block_size>
 STOP    -> OK
 STATS   -> STATS datagrams= bytes= overflows= running= path= linux_frames= linux_drops= fifo_hwm= ...
-TXSTART <host_udp_port> <cs12|cs8|cs16> [channels=1|2|3] [interp=1|2|4|8]
+TXSTART <host_udp_port> <cs12|cs8|cs16|ad8-b32|ad6-b32> [channels=1|2|3] [interp=1|2|4|8]
         [start_level=<bytes>] [status_us=<n>]
    -> OK <board_udp_port> <fifo_bytes> <max_payload>
 TXSTOP  -> OK
 TXSTATS -> TXSTATS datagrams= bytes= consumed= received= underflows= underflow_samples= gaps=
            late= drops= bad= fill= fifo_bytes= running=
-CAPS    -> CAPS pl=<0|1> tx=<0|1> decim=<max> interp=<max> channels=<1|2>
+CAPS    -> CAPS pl=<0|1> tx=<0|1> decim=<max> interp=<max> channels=<1|2> adlns=<0|1>
 ```
 
 - An error is `ERR <explanation>`. `channels` is a bit mask. `path=pl` streams straight from the FPGA,
   `path=kernel` (the default) goes through `iqnet.ko` and the CPU; `blocks`, `block_size` and `gso`
   apply only to the latter, and `decim` only to `path=pl` (`decim=1` is allowed for both).
+- `ad8-b32` and `ad6-b32` need `path=pl` and a bitstream with the codec (`adlns=1` in CAPS). Without
+  `payload=` the daemon takes 1320 and 1200; a payload that is no multiple of the group is an error.
+  `<max_payload>` of TXSTART is a multiple of the group too.
 - The daemon serves up to 4 connections at a time, with one RX and one TX stream per board; anything
   more gets `ERR busy...`. Closing a connection stops only what it started. STOP or TXSTOP of somebody
   else's stream is `ERR busy...`, without a stream it is `OK`.
@@ -496,11 +603,15 @@ the AD9361. The SoapySDR module links it; the layers in `host/` use its C interf
 ([host.md](host.md) has a picture). Each stream has one libuv loop and one I/O thread. For RX the
 thread fills a ring, for TX it sends what the credit of the board allows.
 
+Automatic wire format (`IQNET_WIRE_AUTO`): the first of CS16, CS12 and CS8 that fits the gigabit with
+1 % to spare. If none does, AD6, if the board has the codec; otherwise CS8 with a warning. AD8 is
+only taken when it is asked for.
+
 SoapySDR (`driver=tezuka`):
 
 - `tezuka_tx_transport=iio|udp`: `udp` by default with `tezuka_transport=udp` and
   `tezuka_udp_path=pl`, otherwise `iio`.
-- The TX format on the wire is the same `tezuka_format` (CS16, CS12 or CS8). Host formats: CF32, CS16,
+- The TX format on the wire is the same `tezuka_format` (CS16, CS12, CS8, AD8 or AD6). Host formats: CF32, CS16,
   CS12, CS8. The full scale of host CS16 is 32767 in TX (aligned to the high end, as with IIO) and
   2047 in RX.
 - Channel 0, 1 or both, for RX and TX. One stream per direction: a second `setupStream` without

@@ -12,7 +12,7 @@ CPU of the board only sets things up and never touches a sample.
 
 | | Receive | Transmit |
 |---|---|---|
-| Sample formats on the wire | CS16, CS12, CS8 | CS16, CS12, CS8 |
+| Sample formats on the wire | CS16, CS12, CS8, AD8, AD6 | CS16, CS12, CS8, AD8, AD6 |
 | Channels | 1, 2 or both | 1, 2 or both |
 | Rate change in the FPGA | decimation ×1, ×2, ×4, ×8 | interpolation ×1, ×2, ×4, ×8 |
 | Buffer in the FPGA | 32 KiB | 256 KiB |
@@ -20,6 +20,9 @@ CPU of the board only sets things up and never touches a sample.
 - Fills a gigabit link in both directions at the same time: 117.65 MB/s received and 118.27 MB/s
   sent, with no datagram lost (measured, see [results](docs/results.md)).
 - Up to 39 MSPS with full 12-bit samples, or 61 MSPS in CS8 with jumbo frames.
+- [Compressed formats](docs/usage.md#compressed-formats) AD8 and AD6 (ADLNS), encoded and decoded in
+  the FPGA: less noise than CS8 at the same rate, or 61.44 MSPS without jumbo frames (tested in
+  simulation, not on the board yet).
 - Works directly with [GNU Radio](host/gnuradio/README.md), [SDR++](host/sdrpp/README.md) and
   [URH](host/urh/README.md), and through SoapySDR with [Gqrx](host/gqrx/README.md) and many more.
 - Lost packets become silence of the same length, so the signal never shifts in time.
