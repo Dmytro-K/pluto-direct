@@ -5,6 +5,7 @@
 `timescale 1ns / 1ps
 module tb_tx_frontend;
     import pd_pkg::*;
+    import adlns_ref_pkg::*;
 
     localparam int FIFO_AW = 15;
     localparam int START_TIMEOUT = 3000;
@@ -171,6 +172,46 @@ module tb_tx_frontend;
     byte unsigned bytes[$];
     rails_t samples[$], carry[$];
 
+    function automatic bit is_adlns();
+        return format == FMT_AD8 || format == FMT_AD6;
+    endfunction
+
+    // ADLNS: at least n times 24 bytes, in whole groups. No all-zero samples here either.
+    task automatic make_adlns(input int n);
+        int nch, group_n, groups;
+        bytes.delete();
+        nch     = two_ch ? 2 : 1;
+        group_n = format == FMT_AD6 ? 25 : 11;
+        groups  = (n + group_n - 1) / group_n;
+        ref_clear();
+        for (int k = 0; k < groups * (format == FMT_AD6 ? 384 : 128) / nch; k++) begin
+            for (int c = 0; c < nch; c++) begin
+                ref_put_sample(c, 15000 + $urandom_range(9999), $urandom_range(60000) - 30000);
+            end
+        end
+        n = ref_encode(format == FMT_AD6 ? 6 : 8, nch);
+        for (int i = 0; i < n; i++) bytes.push_back(8'(ref_byte(i)));
+    endtask
+
+    // What bytes[] decodes to; lost datagrams are zeros in it
+    task automatic decode_adlns();
+        int nch, n;
+        rails_t s;
+        nch = two_ch ? 2 : 1;
+        ref_clear();
+        foreach (bytes[i]) ref_put_byte(32'(bytes[i]));
+        n = ref_decode(format == FMT_AD6 ? 6 : 8, nch);
+        samples.delete();
+        for (int k = 0; k < n; k++) begin
+            s = '0;
+            for (int c = 0; c < nch; c++) begin
+                s[2*c + (!two_ch && ch_sel ? 2 : 0)]     = 16'(ref_sample(c, 2 * k));
+                s[2*c + (!two_ch && ch_sel ? 2 : 0) + 1] = 16'(ref_sample(c, 2 * k + 1));
+            end
+            samples.push_back(s);
+        end
+    endtask
+
     // n packets of 8 samples; the packer works on bytes, as the format table does
     task automatic make_stream(input int n);
         logic signed [15:0] v[4][8];
@@ -279,7 +320,8 @@ module tb_tx_frontend;
         int pos, len, gap, unit;
         int start[$], size[$];
         bit drop[$];
-        make_stream(packets);
+        if (is_adlns()) make_adlns(packets);
+        else make_stream(packets);
         unit = format == FMT_CS12 && two_ch ? 48 : 24;
         pos  = 0;
         while (pos < bytes.size()) begin
@@ -296,10 +338,15 @@ module tb_tx_frontend;
         foreach (drop[d]) begin
             if (drop[d]) begin
                 drops++;
-                for (int i = start[d] * 2 / sample_bytes_x2();
-                     i < (start[d] + size[d]) * 2 / sample_bytes_x2(); i++) samples[i] = '0;
+                if (is_adlns()) begin
+                    for (int i = start[d]; i < start[d] + size[d]; i++) bytes[i] = '0;
+                end else begin
+                    for (int i = start[d] * 2 / sample_bytes_x2();
+                         i < (start[d] + size[d]) * 2 / sample_bytes_x2(); i++) samples[i] = '0;
+                end
             end
         end
+        if (is_adlns()) decode_adlns();
         // Without EOB the interpolator goes on with the next call
         samples = {carry, samples};
         carry.delete();
@@ -706,6 +753,25 @@ module tb_tx_frontend;
             test_underflows();
             test_slow_sender();
             if (c % 5 == 0) test_mux();
+            configs++;
+            $display("ok format %0d two_ch %0d ch_sel %0d interp %0d", format, two_ch, ch_sel,
+                     1 << interp_log2);
+        end
+        for (int c = 0; c < 12; c++) begin
+            run <= 0;
+            repeat (5) @(posedge clk);
+            format      <= c % 2 != 0 ? FMT_AD6 : FMT_AD8;
+            two_ch      <= (c / 2) % 3 == 2;
+            ch_sel      <= (c / 2) % 3 == 1;
+            interp_log2 <= 2'(c / 6);
+            @(posedge clk);
+            div = 4;
+            test_full_rate();
+            test_level_race();
+            test_abort();
+            div = c / 6 != 0 ? 4 : 5;
+            test_underflows();
+            test_slow_sender();
             configs++;
             $display("ok format %0d two_ch %0d ch_sel %0d interp %0d", format, two_ch, ch_sel,
                      1 << interp_log2);

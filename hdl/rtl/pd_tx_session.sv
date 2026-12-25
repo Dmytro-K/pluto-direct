@@ -350,7 +350,7 @@ module pd_tx_session #(
     logic       enable_s;
     logic       fe_fifo_ready;
     logic       fe_desc_ready;
-    logic [1:0] format_s;
+    logic [2:0] format_s;
     logic       two_ch_s;
     logic       ch_sel_s;
     logic [1:0] interp_s;
@@ -359,7 +359,7 @@ module pd_tx_session #(
 
     pd_sync u_sync_cmd_s (.clk(smp_clk), .d(cmd_s), .q(s_seen));
     pd_sync u_sync_enable_s (.clk(smp_clk), .d(enable), .q(enable_s));
-    pd_sync #(.WIDTH(6 + FIFO_AW + 1)) u_sync_cfg_s (
+    pd_sync #(.WIDTH(7 + FIFO_AW + 1)) u_sync_cfg_s (
         .clk(smp_clk),
         .d({cfg_q.format, cfg_q.two_ch, cfg_q.ch_sel, cfg_q.interp_log2, cfg_q.start_words}),
         .q({format_s, two_ch_s, ch_sel_s, interp_s, start_words_s})

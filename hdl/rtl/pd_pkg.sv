@@ -15,11 +15,13 @@ package pd_pkg;
 
     localparam logic [1:0] SPEED_1G = 2'b10;
 
-    // Values of TX_FORMAT[1:0]
-    typedef enum logic [1:0] {
-        FMT_CS16 = 2'd0,
-        FMT_CS12 = 2'd1,
-        FMT_CS8  = 2'd2
+    // Values of TX_FORMAT[2:0] and RX_CODEC[2:0]
+    typedef enum logic [2:0] {
+        FMT_CS16 = 3'd0,
+        FMT_CS12 = 3'd1,
+        FMT_CS8  = 3'd2,
+        FMT_AD8  = 3'd3,  // ADLNS8-B32
+        FMT_AD6  = 3'd4   // ADLNS6-B32
     } fmt_t;
 
     // Network addresses of one stream. MAC byte 0 (first on the wire) is in

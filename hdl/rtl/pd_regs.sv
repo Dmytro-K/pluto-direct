@@ -46,6 +46,8 @@ module pd_regs #(
     output pd_pkg::net_cfg_t rx_cfg,  // host: DST_*, local: SRC_*
     output logic [13:0] rx_payload_len,
     output logic [1:0]  rx_decim_log2,
+    output pd_pkg::fmt_t rx_codec,
+    output logic [1:0]  rx_codec_ch,
     input  logic        rx_armed,
     input  logic        rx_streaming,
     input  logic        rx_snapshot_done,
@@ -73,9 +75,9 @@ module pd_regs #(
     input  pd_pkg::tx_out_stats_t tx_out_stats
 );
     localparam logic [31:0] ID_VALUE = 32'h4C50_5149;  // 'I' 'Q' 'P' 'L' in memory
-    localparam logic [31:0] VERSION_VALUE = 32'h0001_0001;
-    // TX, RX decimation, TX interpolation, two channels; factors up to 2^3
-    localparam logic [31:0] CAPS_VALUE = 32'h0000_030F;
+    localparam logic [31:0] VERSION_VALUE = 32'h0001_0002;
+    // TX, RX decimation, TX interpolation, two channels, ADLNS; factors up to 2^3
+    localparam logic [31:0] CAPS_VALUE = 32'h0000_031F;
 
     // Word addresses, written as the byte offsets of the contract
     typedef enum logic [9:0] {
@@ -105,6 +107,7 @@ module pd_regs #(
         R_FIFO_DEPTH       = 10'(12'h06C >> 2),
         R_CAPS             = 10'(12'h070 >> 2),
         R_RX_DECIM         = 10'(12'h074 >> 2),
+        R_RX_CODEC         = 10'(12'h078 >> 2),
         R_TX_CTRL          = 10'(12'h100 >> 2),
         R_TX_STATUS        = 10'(12'h104 >> 2),
         R_TX_HOST_MAC_LO   = 10'(12'h108 >> 2),
@@ -201,6 +204,7 @@ module pd_regs #(
             R_PORTS:            cfg_word = {rx_cfg.local_port, rx_cfg.host_port};
             R_PAYLOAD_LEN:      cfg_word = {18'd0, rx_payload_len};
             R_RX_DECIM:         cfg_word = {30'd0, rx_decim_log2};
+            R_RX_CODEC:         cfg_word = {26'd0, rx_codec_ch, 1'b0, rx_codec};
             R_TX_CTRL:          cfg_word = {30'd0, tx_link_up, tx_enable};
             R_TX_HOST_MAC_LO:   cfg_word = tx_cfg.host_mac[31:0];
             R_TX_HOST_MAC_HI:   cfg_word = {16'd0, tx_cfg.host_mac[47:32]};
@@ -209,7 +213,7 @@ module pd_regs #(
             R_TX_HOST_IP:       cfg_word = tx_cfg.host_ip;
             R_TX_LOCAL_IP:      cfg_word = tx_cfg.local_ip;
             R_TX_PORTS:         cfg_word = {tx_cfg.local_port, tx_cfg.host_port};
-            R_TX_FORMAT:        cfg_word = {26'd0, tx_ch_sel, tx_two_ch, 2'b00, tx_format};
+            R_TX_FORMAT:        cfg_word = {26'd0, tx_ch_sel, tx_two_ch, 1'b0, tx_format};
             R_TX_INTERP:        cfg_word = {30'd0, tx_interp_log2};
             R_TX_START_LEVEL:   cfg_word = tx_start_level;
             R_TX_STATUS_PERIOD: cfg_word = tx_status_period;
@@ -256,6 +260,10 @@ module pd_regs #(
                 R_PORTS:       {rx_cfg.local_port, rx_cfg.host_port} <= new_word;
                 R_PAYLOAD_LEN: rx_payload_len <= new_word[13:0];
                 R_RX_DECIM:    rx_decim_log2 <= new_word[1:0];
+                R_RX_CODEC: begin
+                    rx_codec    <= pd_pkg::fmt_t'(new_word[2:0]);
+                    rx_codec_ch <= new_word[5:4];
+                end
                 default: ;
             endcase
         end
@@ -270,7 +278,7 @@ module pd_regs #(
                 R_TX_LOCAL_IP:      tx_cfg.local_ip <= new_word;
                 R_TX_PORTS:         {tx_cfg.local_port, tx_cfg.host_port} <= new_word;
                 R_TX_FORMAT: begin
-                    tx_format <= pd_pkg::fmt_t'(new_word[1:0]);
+                    tx_format <= pd_pkg::fmt_t'(new_word[2:0]);
                     tx_two_ch <= new_word[4];
                     tx_ch_sel <= new_word[5];
                 end
@@ -291,6 +299,8 @@ module pd_regs #(
             rx_cfg.local_port <= 16'd30432;
             rx_payload_len    <= 14'd1440;
             rx_decim_log2     <= '0;
+            rx_codec          <= pd_pkg::FMT_CS16;
+            rx_codec_ch       <= '0;
             tx_enable         <= 1'b0;
             tx_link_up        <= 1'b0;
             tx_snapshot       <= 1'b0;

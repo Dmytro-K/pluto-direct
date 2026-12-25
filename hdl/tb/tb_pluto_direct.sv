@@ -10,6 +10,7 @@
 `timescale 1ns / 1ps
 module tb_pluto_direct;
     import pd_pkg::*;
+    import adlns_ref_pkg::*;
 
     typedef logic [7:0] bytes_t[$];
     typedef logic [3:0][15:0] sample_t;  // {QB, IB, QA, IA}
@@ -1016,7 +1017,7 @@ module tb_pluto_direct;
         wr(12'h118, txc.host_ip);
         wr(12'h11C, txc.local_ip);
         wr(12'h120, {txc.local_port, txc.host_port});
-        wr(12'h124, {26'd0, sel, two, 2'b00, fmt});
+        wr(12'h124, {26'd0, sel, two, 1'b0, fmt});
         wr(12'h128, 32'(ilog));
         wr(12'h12C, 32'(start_level));
         wr(12'h130, 32'(period));
@@ -1073,6 +1074,37 @@ module tb_pluto_direct;
         return s;
     endfunction
 
+    function automatic logic is_adlns(fmt_t fmt);
+        return fmt == FMT_AD8 || fmt == FMT_AD6;
+    endfunction
+
+    // One datagram of a tone, and what the DAC has to make of it
+    function automatic void adlns_datagram(ref bytes_t f, input fmt_t fmt, input logic two,
+                                           input logic sel, input int len);
+        int nch, bits, n;
+        nch  = two ? 2 : 1;
+        bits = fmt == FMT_AD6 ? 6 : 8;
+        n    = len / (4 * bits + 1) / (2 * nch) * 32;
+        ref_clear();
+        repeat (n) begin
+            real a;
+            a = 2.0 * PI * tx_gen / 97.3;
+            for (int c = 0; c < nch; c++)
+                ref_put_sample(c, int'(29000.0 * $cos(a + c)), int'(29000.0 * $sin(a + c)));
+            tx_gen++;
+        end
+        if (ref_encode(bits, nch) != len) $fatal(1, "ADLNS datagram of %0d bytes", len);
+        for (int i = 0; i < len; i++) f.push_back(8'(ref_byte(i)));
+        void'(ref_decode(bits, nch));
+        for (int k = 0; k < n; k++) begin
+            sample_t s;
+            s = 0;
+            for (int l = 0; l < 2 * nch; l++)
+                s[l + (sel && !two ? 2 : 0)] = 16'(ref_sample(l / 2, 2 * k + l % 2));
+            dq.push_back(s);
+        end
+    endfunction
+
     // Sends n_bytes under flow control, stops early if the session is gone
     task automatic tx_send(fmt_t fmt, logic two, logic sel, int ilog, int n_bytes, logic eob,
                            int size = 0);
@@ -1091,6 +1123,7 @@ module tb_pluto_direct;
             else len = unit * ($urandom_range(2) == 0 ? $urandom_range(1, 8928 / unit)
                                : $urandom_range(1, 1440 / unit));
             if (len > total - tx_sent) len = int'(total - tx_sent);
+            if (is_adlns(fmt)) adlns_datagram(stream, fmt, two, sel, len);
             while (stream.size() < len) begin
                 foreach (s[i]) s[i] = tx_value(fmt, first, lanes, ilog);
                 encode8(stream, fmt, first, lanes, s);
@@ -1284,6 +1317,60 @@ module tb_pluto_direct;
         if (rx_missing > rx_n / 50) $fatal(1, "%0d of %0d datagrams lost", rx_missing, rx_n);
     endtask
 
+    // ADLNS both ways at once. The samples on the host are decoded by the codec of the host; the
+    // tones in them have to be clean, over the ends of blocks and datagrams too.
+    task automatic adlns_duplex(fmt_t fmt, logic [1:0] mask, int dlog, int every, int groups);
+        int payload, nch, bits, per_payload, n, first;
+        real x[4][$];
+        real snr, worst;
+        logic two;
+        two     = mask == 3;
+        nch     = two ? 2 : 1;
+        bits    = fmt == FMT_AD6 ? 6 : 8;
+        payload = groups * (fmt == FMT_AD6 ? 600 : 264);
+        per_payload = payload / (4 * bits + 1) / (2 * nch) * 32;
+        rx_setup(FMT_CS16, mask, dlog, every);
+        adc_tone = 1;
+        gold_on  = 0;
+        wr(12'h078, {26'd0, mask, 1'b0, fmt});
+        dac_every = every;
+        repeat (2) begin
+            n = (2 * TONE_N + per_payload - 1) / per_payload + 1;
+            tx_start(fmt, two, mask == 2, 0, FIFO_BYTES / 2, 2500);
+            rx_start(payload);
+            tx_send(fmt, two, mask == 2, 0, payload * (n + 20), 1, payload);
+            tx_wait_played();
+            rx_wait(n);
+            rx_stop(1);
+            tx_check_counters(1, 0, 0, 0, 0, 0, tx_sent, tx_sent);
+            tx_stop();
+            if (rx_missing != 0) $fatal(1, "ADLNS: %0d datagrams missing", rx_missing);
+            for (int l = 0; l < 4; l++) x[l].delete();
+            for (int d = 0; d < n; d++) begin
+                ref_clear();
+                for (int i = 0; i < payload; i++) ref_put_byte(32'(rx_cap[d*payload+i]));
+                void'(ref_decode(bits, nch));
+                for (int k = 0; k < per_payload; k++)
+                    for (int l = 0; l < 2 * nch; l++)
+                        x[l].push_back(real'(ref_sample(l / 2, 2 * k + l % 2)));
+            end
+            first = mask == 2 ? 2 : 0;
+            worst = 1000.0;
+            for (int l = 0; l < 2 * nch; l++) begin
+                // The first samples are still those of the filter
+                snr = tone_snr(x[l], 64, TONE_N, TONE_K[first+l], 1800.0);
+                if (snr < worst) worst = snr;
+                snr = tone_snr(x[l], x[l].size() - TONE_N, TONE_N, TONE_K[first+l], 1800.0);
+                if (snr < worst) worst = snr;
+            end
+            if (worst < (fmt == FMT_AD6 ? 28.0 : 40.0))
+                $fatal(1, "ADLNS fmt %0d mask %b: SNR %.1f dB", fmt, mask, worst);
+        end
+        wr(12'h078, 0);
+        $display("ADLNS fmt %0d mask %b x%0d, a sample in %0d clocks, payload %0d: SNR %.1f dB",
+                 fmt, mask, 1 << dlog, every, payload, worst);
+    endtask
+
     // Stops at every phase of a payload: none may leave a loss in the counters
     task automatic rx_restarts();
         rx_setup(FMT_CS16, 2'b01, 0, slowest(FMT_CS16, 2, 1.0, 24));
@@ -1414,9 +1501,9 @@ module tb_pluto_direct;
         repeat (100) @(posedge axi_clk);
 
         expect_reg(12'h000, 32'h4C50_5149);
-        expect_reg(12'h004, 32'h0001_0001);
+        expect_reg(12'h004, 32'h0001_0002);
         expect_reg(12'h06C, 4096);
-        expect_reg(12'h070, 32'h0000_030F);
+        expect_reg(12'h070, 32'h0000_031F);
         expect_reg(12'h134, FIFO_BYTES);
 
         matrix();
@@ -1428,6 +1515,16 @@ module tb_pluto_direct;
         // Long enough for a sync packet of CS12
         full_duplex(FMT_CS12, 0, 7, 8928, 90 * 8928);
         if (sync_words == 0) $fatal(1, "no CS12 sync packet");
+        // Full sample rate, in ADLNS6 for one channel only: the line takes no more
+        adlns_duplex(FMT_AD6, 1, 0, 4, 14);
+        adlns_duplex(FMT_AD6, 2, 0, 5, 2);
+        adlns_duplex(FMT_AD6, 3, 0, 9, 2);
+        adlns_duplex(FMT_AD8, 1, 0, 6, 5);
+        adlns_duplex(FMT_AD8, 2, 1, 4, 1);
+        adlns_duplex(FMT_AD8, 3, 0, 11, 33);
+        // The ordinary formats work as before
+        rx_case(FMT_CS12, 3, 0);
+        tx_case(FMT_CS12, 1, 0, 0);
         slow_link();
         no_rx_clock();
         drain_linux();

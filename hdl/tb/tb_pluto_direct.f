@@ -12,3 +12,5 @@ hdl/adi-hdl/library/util_pack/util_upack2/util_upack2_impl.v
 hdl/adi-hdl/library/util_pack/util_upack2/util_upack2.v
 hdl/adi-hdl/library/util_rfifo/util_rfifo.v
 hdl/adi-hdl/library/util_wfifo/util_wfifo.v
+hdl/tb/adlns_ref.cpp
+hdl/tb/adlns_ref_pkg.sv

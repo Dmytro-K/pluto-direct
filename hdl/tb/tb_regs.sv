@@ -30,7 +30,8 @@ module tb_regs;
     logic [63:0] rx_linux_drops = 64'h8000_0000_0000_0001;
     logic [31:0] rx_fifo_hwm = 32'hCAFE;
     logic tx_enable, tx_link_up, tx_snapshot, tx_two_ch, tx_ch_sel;
-    fmt_t tx_format;
+    fmt_t tx_format, rx_codec;
+    logic [1:0] rx_codec_ch;
     logic [31:0] tx_start_level, tx_status_period;
     logic tx_armed = 0, tx_running = 0, tx_snapshot_done = 0;
     tx_in_stats_t tx_in_stats = '{
@@ -203,9 +204,9 @@ module tb_regs;
             mask[i]  = 0;
         end
         value['h000/4] = 32'h4C50_5149;
-        value['h004/4] = 32'h0001_0001;
+        value['h004/4] = 32'h0001_0002;
         value['h06C/4] = RX_DEPTH;
-        value['h070/4] = 32'h0000_030F;
+        value['h070/4] = 32'h0000_031F;
         value['h134/4] = 32'd262144;
         // writable
         mask['h008/4] = 32'h3;
@@ -214,13 +215,14 @@ module tb_regs;
         mask['h01C/4] = 32'hFFFF;
         mask['h02C/4] = 32'h3FFF;
         mask['h074/4] = 32'h3;
+        mask['h078/4] = 32'h37;
         mask['h100/4] = 32'h3;
         foreach (mask[i])
             if (i inside {'h108/4, 'h110/4, 'h118/4, 'h11C/4, 'h120/4, 'h12C/4, 'h130/4})
                 mask[i] = '1;
         mask['h10C/4] = 32'hFFFF;
         mask['h114/4] = 32'hFFFF;
-        mask['h124/4] = 32'h33;
+        mask['h124/4] = 32'h37;
         mask['h128/4] = 32'h3;
         value['h028/4] = 32'd30432 << 16;
         value['h02C/4] = 32'd1440;
@@ -250,7 +252,7 @@ module tb_regs;
     function automatic void model_write(int a, logic [31:0] data, logic [3:0] strb);
         logic [31:0] m;
         m = mask[a] & {{8{strb[3]}}, {8{strb[2]}}, {8{strb[1]}}, {8{strb[0]}}};
-        if (value['h008/4][0] && (a inside {['h010/4 : 'h02C/4], 'h074/4})) return;
+        if (value['h008/4][0] && (a inside {['h010/4 : 'h02C/4], 'h074/4, 'h078/4})) return;
         if (value['h100/4][0] && (a inside {['h108/4 : 'h130/4]})) return;
         value[a] = (value[a] & ~m) | (data & m);
     endfunction
@@ -271,7 +273,8 @@ module tb_regs;
             || {tx_link_up, tx_enable} !== value['h100/4][1:0]
             || rx_payload_len !== value['h02C/4][13:0]
             || rx_decim_log2 !== value['h074/4][1:0]
-            || {tx_ch_sel, tx_two_ch, 2'b00, tx_format} !== value['h124/4][5:0]
+            || {rx_codec_ch, 1'b0, rx_codec} !== value['h078/4][5:0]
+            || {tx_ch_sel, tx_two_ch, 1'b0, tx_format} !== value['h124/4][5:0]
             || tx_interp_log2 !== value['h128/4][1:0]
             || tx_start_level !== value['h12C/4]
             || tx_status_period !== value['h130/4]) $fatal(1, "configuration outputs");

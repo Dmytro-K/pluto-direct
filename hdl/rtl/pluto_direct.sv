@@ -154,6 +154,8 @@ module pluto_direct (
     net_cfg_t     rx_cfg;
     logic [13:0]  rx_payload_len;
     logic [1:0]   rx_decim_log2;
+    fmt_t         rx_codec;
+    logic [1:0]   rx_codec_ch;
     logic         rx_armed, rx_streaming, rx_snapshot_done;
     logic [63:0]  rx_datagrams, rx_bytes, rx_overflows, rx_linux_frames, rx_linux_drops;
     logic [31:0]  rx_fifo_hwm;
@@ -199,6 +201,8 @@ module pluto_direct (
         .rx_cfg           (rx_cfg),
         .rx_payload_len   (rx_payload_len),
         .rx_decim_log2    (rx_decim_log2),
+        .rx_codec         (rx_codec),
+        .rx_codec_ch      (rx_codec_ch),
         .rx_armed         (rx_armed),
         .rx_streaming     (rx_streaming),
         .rx_snapshot_done (rx_snapshot_done),
@@ -230,6 +234,9 @@ module pluto_direct (
     logic [1:0] decim_log2_smp;
     pd_sync #(.WIDTH(2)) u_sync_decim (.clk(smp_clk), .d(rx_decim_log2), .q(decim_log2_smp));
 
+    logic             smp_valid;
+    logic [3:0][15:0] smp_data;
+
     pd_rx_frontend u_rx_frontend (
         .clk         (smp_clk),
         .rst         (smp_rst),
@@ -239,7 +246,9 @@ module pluto_direct (
         .in_data     ({adc_data_3, adc_data_2, adc_data_1, adc_data_0}),
         .pack_enable ({pack_enable_3, pack_enable_2, pack_enable_1, pack_enable_0}),
         .pack_valid  (pack_valid),
-        .pack_data   ({pack_data_3, pack_data_2, pack_data_1, pack_data_0})
+        .pack_data   ({pack_data_3, pack_data_2, pack_data_1, pack_data_0}),
+        .smp_valid   (smp_valid),
+        .smp_data    (smp_data)
     );
 
     // While the streamer owns the words, the DMA gets none and cannot report an overflow
@@ -247,6 +256,33 @@ module pluto_direct (
     assign m_fifo_wr_en       = s_fifo_wr_en && !smp_gate;
     assign m_fifo_wr_data     = s_fifo_wr_data;
     assign s_fifo_wr_overflow = m_fifo_wr_overflow && !smp_gate;
+
+    // ADLNS goes around util_cpack2, which only interleaves samples of whole rails
+    logic        chunk_run;
+    logic [2:0]  codec_smp;
+    logic [1:0]  codec_ch_smp;
+    logic [10:0] codec_words;
+    logic        codec_on, codec_valid;
+    logic [63:0] codec_data;
+
+    pd_sync #(.WIDTH(16)) u_sync_codec (
+        .clk(smp_clk),
+        .d({rx_codec, rx_codec_ch, rx_payload_len[13:3]}),
+        .q({codec_smp, codec_ch_smp, codec_words})
+    );
+    assign codec_on = codec_smp == FMT_AD8 || codec_smp == FMT_AD6;
+
+    pd_adlns_enc u_rx_adlns (
+        .clk           (smp_clk),
+        .run           (chunk_run && codec_on),
+        .six           (codec_smp == FMT_AD6),
+        .channels      (codec_ch_smp),
+        .payload_words (codec_words),
+        .in_valid      (smp_valid),
+        .in_data       (smp_data),
+        .out_valid     (codec_valid),
+        .out_data      (codec_data)
+    );
 
     // ---------------------------------------------------------------- RX streamer
 
@@ -278,9 +314,10 @@ module pluto_direct (
         .fifo_hwm         (rx_fifo_hwm),
         .smp_clk          (smp_clk),
         .smp_rst          (smp_rst),
-        .s_valid          (s_fifo_wr_en),
-        .s_data           (s_fifo_wr_data),
+        .s_valid          (codec_on ? codec_valid : s_fifo_wr_en),
+        .s_data           (codec_on ? codec_data : s_fifo_wr_data),
         .smp_gate         (smp_gate),
+        .chunk_run        (chunk_run),
         .gtx_clk          (gmii_tx_clk),
         .gtx_rst          (gmii_tx_rst),
         .pending          (rx_pending),

@@ -363,7 +363,7 @@ module tb_tx_session;
         enable = 0;
         axi_tick(1);
         cfg           = {$urandom, $urandom, $urandom, $urandom, $urandom, $urandom, $urandom};
-        format        = fmt_t'(2'($urandom_range(2)));
+        format        = fmt_t'(3'($urandom_range(4)));
         two_ch        = 1'($urandom);
         ch_sel        = 1'($urandom);
         interp_log2   = 2'($urandom);

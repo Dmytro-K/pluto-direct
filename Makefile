@@ -29,7 +29,7 @@ HDL := hdl
 BUILD := build
 
 VERILATOR ?= verilator
-RTL_PKG := $(HDL)/rtl/pd_pkg.sv
+RTL_PKG := $(HDL)/rtl/pd_pkg.sv $(HDL)/rtl/pd_adlns_pkg.sv
 # system_top is board glue around the block design; it is checked by Vivado
 RTL := $(RTL_PKG) $(filter-out $(RTL_PKG) $(HDL)/rtl/system_top.sv,$(sort $(wildcard $(HDL)/rtl/*.sv)))
 TBS := $(sort $(basename $(notdir $(wildcard $(HDL)/tb/tb_*.sv))))

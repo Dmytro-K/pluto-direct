@@ -43,6 +43,11 @@ module pd_tx_frontend #(
     logic             pipe_rst;
     logic             word_valid, word_ready;
     logic [63:0]      word_data;
+    logic             codec;        // the words go to the ADLNS decoder
+    logic             raw_ready, raw_valid, raw_busy;
+    logic [3:0][15:0] raw_data;
+    logic             dec_ready, dec_valid, dec_busy;
+    logic [3:0][15:0] dec_data;
     logic             unp_valid, unp_busy;
     logic [3:0][15:0] unp_data;
     logic             flush_valid;
@@ -94,14 +99,35 @@ module pd_tx_frontend #(
         .format(format),
         .two_ch(two_ch),
         .ch_sel(ch_sel),
-        .in_valid(word_valid),
-        .in_ready(word_ready),
+        .in_valid(word_valid && !codec),
+        .in_ready(raw_ready),
         .in_data(word_data),
-        .out_valid(unp_valid),
+        .out_valid(raw_valid),
         .out_ready(flt_in_ready),
-        .out_data(unp_data),
-        .busy(unp_busy)
+        .out_data(raw_data),
+        .busy(raw_busy)
     );
+
+    pd_adlns_dec u_adlns (
+        .clk(clk),
+        .rst(pipe_rst),
+        .six(format == pd_pkg::FMT_AD6),
+        .two_ch(two_ch),
+        .ch_sel(ch_sel),
+        .in_valid(word_valid && codec),
+        .in_ready(dec_ready),
+        .in_data(word_data),
+        .out_valid(dec_valid),
+        .out_ready(flt_in_ready),
+        .out_data(dec_data),
+        .busy(dec_busy)
+    );
+
+    assign codec      = format == pd_pkg::FMT_AD8 || format == pd_pkg::FMT_AD6;
+    assign word_ready = codec ? dec_ready : raw_ready;
+    assign unp_valid  = codec ? dec_valid : raw_valid;
+    assign unp_data   = codec ? dec_data : raw_data;
+    assign unp_busy   = codec ? dec_busy : raw_busy;
 
     assign flt_in_valid = unp_valid || flush_valid;
     assign flt_in_data  = unp_valid ? unp_data : '0;

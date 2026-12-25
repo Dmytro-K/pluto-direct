@@ -13,7 +13,9 @@ module pd_rx_frontend (
     input  logic [3:0][15:0] in_data,      // [0] = I0
     output logic [3:0]       pack_enable,
     output logic             pack_valid,
-    output logic [3:0][15:0] pack_data
+    output logic [3:0][15:0] pack_data,
+    output logic             smp_valid,    // the samples before packing, 12 bits signed
+    output logic [3:0][15:0] smp_data
 );
     // util_cpack2 needs a few clocks after a change of its enables. Until then no sample is
     // taken; this also covers enable bits that arrive one after another.
@@ -72,6 +74,9 @@ module pd_rx_frontend (
         iq_valid <= dec_valid && !settling && !rst;
         iq_data  <= dec_data;
     end
+
+    assign smp_valid = iq_valid;
+    assign smp_data  = iq_data;
 
     logic [1:0] ch_valid;
 

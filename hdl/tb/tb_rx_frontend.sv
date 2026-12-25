@@ -22,6 +22,8 @@ module tb_rx_frontend;
     logic             pack_valid;
     logic [3:0][15:0] pack_data;
 
+    logic smp_valid;
+    logic [3:0][15:0] smp_data;
     pd_rx_frontend dut (.*);
 
     // Taken out of reset at every change, so it knows nothing from before the change

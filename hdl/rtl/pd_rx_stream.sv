@@ -45,6 +45,7 @@ module pd_rx_stream #(
     input  logic             s_valid,
     input  logic [63:0]      s_data,
     output logic             smp_gate,       // 1: the words belong to the streamer, not the DMA
+    output logic             chunk_run,      // the first word of a datagram follows its rise
 
     input  logic             gtx_clk,
     input  logic             gtx_rst,
@@ -111,6 +112,7 @@ module pd_rx_stream #(
     logic     g_ack_aq;
 
     assign smp_gate  = en_a;
+    assign chunk_run = a_running && en_a;
     assign a_running = a_state == A_RUN;
     assign a_start   = a_state == A_REL && g_on_a;
 
@@ -177,7 +179,7 @@ module pd_rx_stream #(
         .rst           (smp_rst),
         // en_a: a_running falls one clock later, and a payload that began in that clock would be
         // counted as lost
-        .enable        (a_running && en_a),
+        .enable        (chunk_run),
         .allowed       (link_a && speed_a == pd_pkg::SPEED_1G),
         .clear         (clear_a),
         .payload_words (payload_words_a),

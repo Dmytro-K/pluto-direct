@@ -39,6 +39,7 @@ module tb_rx_stream;
     logic [7:0]       txd;
     logic [63:0]      arb_linux_frames = 0, arb_linux_drops = 0;
 
+    logic    chunk_run;
     pd_rx_stream #(.FIFO_DEPTH(FIFO_DEPTH), .DESC_DEPTH(16)) dut (.*);
 
     // ---------------------------------------------------------------- reference model
