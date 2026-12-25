@@ -7,6 +7,7 @@ to be preloaded.
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -80,16 +81,23 @@ def board(tmp_path):
     board.close()
 
 
-def receive(board, tmp_path, options=""):
+def environment(board, tmp_path):
     # only this module, not an installed one
     modules = tmp_path / "modules"
-    modules.mkdir()
-    (modules / MODULE.name).symlink_to(MODULE)
-    env = dict(os.environ, **board.environment, HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path),
-               GR_STATE_PATH=str(tmp_path), SOAPY_SDR_ROOT=str(tmp_path / "none"),
-               SOAPY_SDR_PLUGIN_PATH=str(modules), LD_PRELOAD=str(fake_board.FAKE_IIO))
-    device = ("soapy=0,driver=tezuka,hostname=127.0.0.1,tezuka_transport=udp,tezuka_udp_path=pl,"
-              f"tezuka_udp_ctrl_port={board.port},tezuka_udp_port={free_udp_port()}{options}")
+    modules.mkdir(exist_ok=True)
+    link = modules / MODULE.name
+    if not link.exists():
+        link.symlink_to(MODULE)
+    return dict(os.environ, **board.environment, HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path),
+                GR_STATE_PATH=str(tmp_path), SOAPY_SDR_ROOT=str(tmp_path / "none"),
+                SOAPY_SDR_PLUGIN_PATH=str(modules), LD_PRELOAD=str(fake_board.FAKE_IIO))
+
+
+def receive(board, tmp_path, options="", device=None):
+    env = environment(board, tmp_path)
+    device = device or ("soapy=0,driver=tezuka,hostname=127.0.0.1,tezuka_transport=udp,"
+                        f"tezuka_udp_path=pl,tezuka_udp_ctrl_port={board.port}")
+    device += f",tezuka_udp_port={free_udp_port()}{options}"
     done = subprocess.run([sys.executable, "-c", CLIENT, device], env=env, timeout=50, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     result = re.search("^RESULT (.*)$", done.stdout, re.M)
@@ -122,3 +130,40 @@ def test_decimation(board, tmp_path):
     assert board.radio("phy_rate") == "32000000"
     assert all("cs12" in line for line in board.starts())
     assert [count for count, _ in result["runs"]] == [400000] * 2
+
+
+def find(board, tmp_path, options=""):
+    """The device list, by label."""
+    if not shutil.which("SoapySDRUtil"):
+        pytest.skip("SoapySDRUtil is missing")
+    done = subprocess.run(
+        ["SoapySDRUtil", f"--find=driver=tezuka,tezuka_udp_ctrl_port={board.port}{options}"],
+        env=environment(board, tmp_path), timeout=30, text=True, capture_output=True)
+    devices = {}
+    for block in done.stdout.split("Found device")[1:]:
+        entry = dict(re.findall(r"^  (\w+) = (.*)$", block, re.M))
+        devices[entry.pop("label")] = entry
+    return devices
+
+
+def test_found_device(board, tmp_path):
+    devices = find(board, tmp_path)
+    iio, udp = sorted(devices)
+    assert udp == "UDP: " + iio
+    assert "tezuka_transport" not in devices[iio]
+    assert devices[udp].items() >= {"tezuka_transport": "udp", "tezuka_udp_path": "pl"}.items()
+    assert "tezuka_tx_transport" not in devices[udp]
+
+    # as Gqrx writes an entry of its list: device_t::to_string() of gr-osmosdr, quoted once more
+    entry = ",".join(f"{key}='{value}'" if " " in value else f"{key}={value}"
+                     for key, value in {**devices[udp], "soapy": "0"}.items())
+    quoted = entry.replace("'", "\\'")
+    receive(board, tmp_path, device=f"'{quoted}'")
+    assert len(board.starts()) == 2
+
+
+def test_found_once(board, tmp_path):
+    """Without a service on the port, or if the transport is given, there is only one entry."""
+    assert len(find(board, tmp_path, ",tezuka_transport=iio")) == 1
+    board.port = 1
+    assert len(find(board, tmp_path)) == 1

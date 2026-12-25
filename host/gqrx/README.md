@@ -23,19 +23,21 @@ The module has to be built against the same version of SoapySDR as gr-osmosdr. T
 
 ## Set up
 
-In "Configure I/O devices" choose the device "Other..." and enter as "Device string", with the address of the board:
+In "Configure I/O devices" the board is in the list "Device" twice. Choose the entry that begins with **UDP:**; the other one takes the slow way through libiio. "Device scan" searches again.
+
+If the board is not in the list, choose "Other..." and enter as "Device string", with the address of the board:
 
 ```
 soapy=0,driver=tezuka,hostname=192.168.1.20,tezuka_transport=udp,tezuka_udp_path=pl
 ```
 
+Then:
+
 - **Input rate**: type it in, for example `4000000`. Without decimation it is 520834 to 61440000. Gqrx does not show an error if the board refuses a rate: it goes on, and the frequencies on the screen are wrong. The terminal then says `Failed to set RX input rate`.
 - **Bandwidth**: 0 makes the analog filter follow the rate.
 - **Decimation** in this window is done by Gqrx on the computer.
 
-If the board is in the list of devices, that entry has no `tezuka_transport` and takes the slow way through libiio. Choose it and add `,tezuka_transport=udp,tezuka_udp_path=pl` to the string.
-
-More can be added to the string:
+More can be added at the end of the device string, also to one from the list:
 
 | Addition | Effect |
 |---|---|
@@ -56,9 +58,10 @@ More can be added to the string:
 | What happens | Reason |
 |---|---|
 | `no match` or "Failed to set input device" | The module is not found, or the board does not answer. `SoapySDRUtil --info` has to list `tezuka` |
+| No entry with "UDP:" | The search did not reach TCP port 30433 of the board, or the bitstream has no streamer |
 | `busy` | Another program receives from the board |
 | The spectrum stands still | The samples do not arrive: firewall, or a virtual machine behind NAT |
 
 ## Test
 
-`host/tests/test_osmosdr.py` makes the calls of Gqrx through gr-osmosdr with a model of the board. It is part of `make check`, and is skipped without gr-osmosdr.
+`host/tests/test_osmosdr.py` makes the calls of Gqrx through gr-osmosdr with a model of the board, also with the entry from the device list. It is part of `make check`, and is skipped without gr-osmosdr.
